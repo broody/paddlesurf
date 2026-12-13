@@ -8,7 +8,8 @@ export const fullPull = 0.205
 // A deep catch, exit and change of hands takes about one second.
 const beatMin = 0.78,
   beatMax = 1.16
-export const rhythmBonus = (a) => Math.max(0, a.rhythm - 1) * 0.06
+export const fullRhythm = 5
+export const rhythmBonus = (a) => Math.max(0, a.rhythm - 1) * (0.12 / (fullRhythm - 1))
 
 // Board-local metres. Negative Z is toward the nose. Each pose specifies the
 // T-grip, blade X/Z and the torso pitch and twist. Blade depth follows from
@@ -189,7 +190,7 @@ export function recordPull(p, force, dt) {
   if (!a.front || previous >= fullPull) return
   const interval = p.t - a.beat
   const onBeat = a.side !== a.beatSide && interval >= beatMin && interval <= beatMax
-  a.rhythm = onBeat ? Math.min(3, a.rhythm + 1) : 1
+  a.rhythm = onBeat ? Math.min(fullRhythm, a.rhythm + 1) : 1
   a.beat = p.t
   a.beatSide = a.side
 }

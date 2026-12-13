@@ -334,6 +334,9 @@ function approachTrim(p) {
   const width = 0.23 - 0.055 * wall - 0.055 * lift * steep
   const offset = p.balance - target
   const fit = 1 - smooth(0.06, width + 0.17, abs(offset))
+  // Allow another stroke to build speed before a steep takeoff.
+  const lead = 3.2 + wall
+  const approachDistance = speed * lead + 3
   const approaching =
     p.mode === 'paddle' &&
     !p.pivot &&
@@ -344,11 +347,13 @@ function approachTrim(p) {
     p.z > outside.z - 25 &&
     seaDistance(p.x, p.z) > takeoffClearance &&
     d > -0.65 &&
-    d < 19
+    d < approachDistance
   // Only a submerged stroke supplies thrust. A buried rail or dragging
   // tail wastes some of it. There is no passive push from moving the feet.
   const efficiency = approaching
-    ? 1 + smooth(0, 3, 19 - d) * (0.13 * fit - 0.03 - 0.19 * smooth(width, 0.7, abs(offset)))
+    ? 1 +
+      smooth(0, 3, approachDistance - d) *
+        (0.13 * fit - 0.03 - 0.19 * smooth(width, 0.7, abs(offset)))
     : 1
   return {
     i,
@@ -363,6 +368,7 @@ function approachTrim(p) {
     offset,
     fit,
     approaching,
+    lead,
     efficiency,
   }
 }
@@ -593,9 +599,11 @@ function moveBoard(p, k, dt) {
     if (!riding) {
       const approach = approachTrim(p)
       const bonus = rhythmBonus(p.paddle)
-      p.v +=
-        dt *
-        (p.power * 8.8 * (1 + bonus) * approach.efficiency - 0.25 * p.v - 0.087 * p.v * abs(p.v))
+      // Build glide from actual speed. Pauses coast down the same curve,
+      // and the blade keeps its steering leverage even at a standstill.
+      const glide = mix(0.39, 1, smooth(0, 3.9, p.v))
+      const thrust = p.power * 8.8 * glide * (1 + bonus) * approach.efficiency
+      p.v += dt * (thrust - 0.25 * p.v - 0.087 * p.v * abs(p.v))
       p.v = clamp(p.v, 0, 4.35 + bonus * 3)
       const wave = takeoff(p, approach)
       const trying = wave.approaching && wave.active

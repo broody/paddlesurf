@@ -69,7 +69,7 @@ test('the same paddle sequence can pearl or catch depending on the step back', (
 })
 
 test('following the moving band catches the practice wave beside the Kahalewai spit', () => {
-  const p = approach(inside, 2.2 * speed)
+  const p = approach(inside, 3.2 * speed)
   for (let frame = 0; frame < 900 && eta(p, 11) > 0 && p.mode === 'paddle'; frame++) {
     const { target, weight } = balanceGuide(p)
     update(p, { ...paddle(p), up: weight < target - 0.08, back: weight > target + 0.08 }, dt)

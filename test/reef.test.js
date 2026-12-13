@@ -298,12 +298,12 @@ test('the floating deck clears steep waves before any load from a buried nose', 
 
 test('timed strokes catch both big faces even when the tail gets lifted between pulls', () => {
   for (const spot of [hmh, outside]) {
-    for (const lead of [2.4, 2.6, 2.8]) {
+    for (const lead of [4, 4.2, 4.4]) {
       for (let i = 0; i < 20; i++) {
         const p = start(true, spot)
         p.t = i * 0.5
         pivot(p)
-        for (let j = 0; j < 90 * 16 && !p.count; j++) {
+        for (let j = 0; j < 90 * 19 && !p.count; j++) {
           update(p, approach(p, lead), dt)
         }
         assert.equal(p.mode, 'ride')

@@ -14,21 +14,45 @@ test('alternating deep front strokes build drive once per pull and cap at 12%', 
   for (const first of ['frontLeft', 'frontRight']) {
     const p = start(true, inside)
     const a = p.paddle
+    const peaks = []
     let strokes = 0
     for (let i = 0; i < 520; i++) {
       const wasFull = a.work >= fullPull
       update(p, paddle(p, first), dt)
+      if (a.strokes) {
+        const index = a.strokes - 1
+        peaks[index] = Math.max(peaks[index] || 0, p.v * 3.6)
+      }
       if (!wasFull && a.work >= fullPull) {
         strokes++
-        if (strokes >= 4) assert.ok(p.v > 4.35)
-        assert.equal(a.rhythm, Math.min(3, strokes))
-        assert.equal(rhythmBonus(a), [0, 0.06, 0.12][a.rhythm - 1])
+        assert.equal(a.rhythm, Math.min(5, strokes))
+        assert.equal(rhythmBonus(a), [0, 0.03, 0.06, 0.09, 0.12][a.rhythm - 1])
       }
     }
-    assert.ok(strokes >= 5)
+    assert.ok(strokes >= 6)
+    // Peak km/h for pulls held through to the hip on flat water.
+    assert.ok(peaks[0] > 3 && peaks[0] < 4.5)
+    assert.ok(peaks[1] > 6 && peaks[1] < 9)
+    assert.ok(peaks[2] > 10 && peaks[2] < 13)
+    assert.ok(peaks[3] > 13 && peaks[3] < 16)
+    assert.ok(peaks[4] > 16.5 && peaks[4] < 17.1)
     step(p, null, 120)
     assert.equal(a.rhythm, 0)
   }
+})
+
+test('pausing loses the bonus, and coasting to a stop resets the speed buildup', () => {
+  const p = start(true, inside)
+  for (let i = 0; i < 420; i++) update(p, paddle(p, 'frontRight'), dt)
+  assert.equal(rhythmBonus(p.paddle), 0.12)
+  step(p, null, 120)
+  assert.equal(rhythmBonus(p.paddle), 0)
+  assert.ok(p.v > 1)
+  step(p, null, 90 * 16)
+  assert.ok(p.v < 0.1)
+  step(p, 'frontRight', 55)
+  assert.equal(p.paddle.rhythm, 1)
+  assert.ok(p.v * 3.6 > 3 && p.v * 3.6 < 4.5)
 })
 
 test('short, repeated, delayed or wide strokes and pivots break the cadence', () => {
@@ -76,14 +100,14 @@ test('speed can save a late angled drop, but cannot replace a deep pull or catch
   const closing = atFace({ x: outside.x, z: outside.z + 43 }, 0, 4)
   closing.v = 4.6
   closing.paddle.lastPull = closing.paddle.lastFull = closing.t
-  closing.paddle.rhythm = 3
+  closing.paddle.rhythm = 5
   assert.ok(takeoff(closing).late && !takeoff(closing).window)
 })
 
 test('a sprint catches a steep face from either side at 40 degrees but misses at 50', () => {
   for (const spot of [hmh, outside]) {
     for (const degrees of [-50, -40, 40, 50]) {
-      const p = atFace(spot, degrees, 3 * speed)
+      const p = atFace(spot, degrees, 4.2 * speed)
       for (let i = 0; i < 810 && p.mode === 'paddle'; i++) {
         update(p, paddle(p, 'frontRight'), dt)
         if (p.z < crest(p.x, p.t, 11) - 1) break

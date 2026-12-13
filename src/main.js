@@ -424,23 +424,23 @@ function hud(wave, swell, guide, deckHeight) {
   )
     hint = key('S') + ' Step back and pull'
   else if (wave.steepFace) hint = pulls + ' Deep pulls for the drop'
-  else if (!wave.aligned && sec < 3.2) hint = pulls + ' Build speed for an angled takeoff'
+  else if (!wave.aligned && sec < wave.lead) hint = pulls + ' Build speed for an angled takeoff'
   else if (
-    sec >= 2.65 &&
+    sec >= wave.lead &&
     outerEnergy(p.x, p.z) > 0.65 &&
     hugeSet(nextWave(p.x, p.z, p.t), p.bigDay)
   )
-    hint = '15 ft set  ·  Paddle in ' + Math.ceil(sec - 2.65) + ' s'
-  else if (sec < 1.95 && wave.size < 1.5 && !wave.active && p.v < 1.6)
+    hint = '15 ft set  ·  Paddle in ' + Math.ceil(sec - wave.lead) + ' s'
+  else if (sec < 2.5 && wave.size < 1.5 && !wave.active && p.v < 1.6)
     hint = 'Wait for the next swell'
-  else if (sec < 2.65 && sec > 0.26) {
+  else if (sec < wave.lead && sec > 0.26) {
     if (wave.approaching && weight < target - width && wave.lift < 0.45)
       hint = key('W') + ' Ease forward · Deep pulls'
     else if (wave.approaching && weight < target - width && wave.wall < 0.5)
       hint = key('W') + ' Shift forward · Keep pulling'
     else hint = pulls + (wave.ready ? ' Keep pulling' : ' Deep pulls to catch the wave')
   } else if (sec <= 0.26 || sec > 9.6) hint = 'Wait for the next swell'
-  else hint = key('Shift') + ' Look back  ·  Paddle in ' + Math.ceil(sec - 2.65) + ' s'
+  else hint = key('Shift') + ' Look back  ·  Paddle in ' + Math.ceil(sec - wave.lead) + ' s'
   if (coarse.matches) {
     hint = hint
       .replace('Release <kbd>S</kbd>', 'Release Tail')

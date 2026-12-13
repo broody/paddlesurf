@@ -94,12 +94,13 @@ test('a late pull at neutral trim throws the rider, waiting lets the face pass',
   }
 })
 
-test('stepping back during a late pull saves a steep takeoff on either side', () => {
+test('with some glide, stepping back saves a late takeoff on either side', () => {
   for (const spot of [hmh, outside]) {
     for (const bigDay of [false, true]) {
       for (const side of ['frontLeft', 'frontRight']) {
         const p = approachCrest(spot, 3.8)
         p.bigDay = bigDay
+        p.v = 1.5
         assert.ok(takeoff(p).steepFace)
         run(p, 0.16, { [side]: true })
         run(p, 0.4, { [side]: true, back: true })
@@ -113,6 +114,15 @@ test('stepping back during a late pull saves a steep takeoff on either side', ()
       }
     }
   }
+})
+
+test('a single last-second pull from rest cannot catch a steep wave', () => {
+  const p = approachCrest(outside, 3.8)
+  run(p, 0.16, { frontRight: true })
+  run(p, 0.4, { frontRight: true, back: true })
+  run(p, 0.9, { frontRight: true })
+  assert.equal(p.count, 0)
+  assert.equal(p.mode, 'paddle')
 })
 
 test('tail pressure alone cannot catch a steep face without a full pull', () => {

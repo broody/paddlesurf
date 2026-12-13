@@ -17,7 +17,7 @@ function takeoff(offset = 0) {
   assert.ok(p.z < -59)
   pivot(p)
   for (let i = 0; i < 90 * 18; i++) {
-    update(p, approach(p, 2.25), dt)
+    update(p, approach(p), dt)
     if (p.mode === 'ride') return p
   }
   assert.fail('Failed takeoff for start offset ' + offset)
@@ -57,7 +57,7 @@ test('second paddle-out and landing on the beach', () => {
   advance(p, 12)
   pivot(p)
   advance(p, 1)
-  advance(p, 7, paddle)
+  advance(p, 8, paddle)
   assert.ok(seaDistance(p.x, p.z) > 23)
   pivot(p)
   advance(p, 14, paddle)
