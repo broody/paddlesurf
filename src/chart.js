@@ -62,7 +62,7 @@ function land(ctx, left, right, end) {
   ctx.stroke()
 }
 
-export function map(ctx, p) {
+export function map(ctx, p, surfers = []) {
   ctx.fillStyle = '#147997'
   ctx.fillRect(0, 0, 360, 360)
   ctx.save()
@@ -106,6 +106,16 @@ export function map(ctx, p) {
     if (d > 95 && (spot === inside || (spot === outside && distance(p, hmh) > 150 && d > 175))) continue
     const f = Math.min(1, 93 / d)
     diamond(ctx, p.x + (spot.x - p.x) * f, p.z + (spot.z - p.z) * f, color, 5.5)
+  }
+  for (const a of surfers) {
+    if (distance(p, a) > 102) continue
+    ctx.beginPath()
+    ctx.arc(a.x, a.z, a.mode === 'ride' ? 3.2 : 2.25, 0, PI * 2)
+    ctx.fillStyle = a.mode === 'ride' ? '#ff733a' : '#f3ffff'
+    ctx.strokeStyle = '#08455c'
+    ctx.lineWidth = 0.9
+    ctx.fill()
+    ctx.stroke()
   }
   ctx.restore()
   arrow(ctx, 180, 180, p.yaw, 1)

@@ -715,3 +715,72 @@ dialog button {
     font-size: 12px;
   }
 }
+
+#calls {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#calls > div {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  border-radius: 17px;
+  padding: 8px 14px;
+  color: #093946;
+  background: #fffcef;
+  box-shadow: 0 3px 13px #00304740;
+  font-size: 15px;
+  text-align: center;
+  font-weight: 800;
+  width: max-content;
+  max-width: 154px;
+}
+#calls > div::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  background: inherit;
+  width: 11px;
+  height: 11px;
+  transform: translateX(-50%) rotate(45deg);
+}
+#calls > .angry,
+#calls > .claim {
+  background: #ffce75;
+}
+@media (min-width: 721px) {
+  .coach {
+    margin: 10px 0;
+  }
+  .tutorial {
+    margin: 14px 0;
+  }
+}
+@media (min-width: 721px) and (max-height: 730px) {
+  dialog {
+    padding: 18px 24px;
+  }
+  .guide p {
+    margin: 5px 0;
+    font-size: 14px;
+  }
+  .tutorial {
+    font-size: 13px;
+    margin: 9px 0;
+  }
+  .coach {
+    margin: 7px 0;
+    font-size: 14px;
+  }
+  #record {
+    margin: 4px 0 8px;
+  }
+  .conditions {
+    margin: 9px 0;
+  }
+  .sites button {
+    padding: 8px;
+  }
+}

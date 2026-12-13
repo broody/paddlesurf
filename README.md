@@ -1,6 +1,6 @@
 # Puaʻena Point
 
-A solo, third-person stand-up paddle surfing game built with Three.js and Vite. The default Point beach launch is a playable sandy opening directly east of HMH. The original launch at the end of Kahalewai Pl remains available in the pause menu. The north-up map reference has a 500 ft (152.4 m) bar spanning about 212 pixels. The shoreline in `src/bay.js` uses that scale, with small inlets smoothed. The landmarks and breaks are estimates from the screenshot and the player's description. There is no live weather or surveyed reef data.
+A third-person stand-up paddle surfing game built with Three.js and Vite. Surf with a simulated lineup or practice alone. The default Point beach launch is a playable sandy opening directly east of HMH. The original launch at the end of Kahalewai Pl remains available in the pause menu. The north-up map reference has a 500 ft (152.4 m) bar spanning about 212 pixels. The shoreline in `src/bay.js` uses that scale, with small inlets smoothed. The landmarks and breaks are estimates from the screenshot and the player's description. There is no live weather or surveyed reef data.
 
 ## Play locally
 
@@ -15,6 +15,16 @@ Use Node.js 22.12 or newer. Run `npm ci` and `npm run dev`, then open the local 
 7. **Ride.** The rider steps into a surf stance. Carve with **A / D**. Shift forward to accelerate or back for tighter turns. Move back before the nose pearls. Keep shifting back to slip off the wave. Use **Space** to turn out again or coast to the beach.
 
 On a touchscreen use **Pull L/R**, **Sweep L/R**, **Nose**, **Tail**, and **Turn**. Drag the view to look around. **Esc** or **C** opens the pause menu with session stats, a coaching toggle and restart. Touch controls appear on phones and tablets. The original instrumental “Morning Glide” starts with the first movement input. The music note toggles the track. The speaker independently toggles the wave and paddle effects, which start on your first move. Each blade entry, pull and lift sounds on the side you paddle. Surf builds near a breaking wave and goes muffled underwater. Both audio controls keep their settings through pauses and restarts.
+
+## Sharing a wave
+
+Open **Esc → Lineup** to pick Solo, Quiet (8), Normal (20, default), or Packed (34). These counts cover the whole map. Choose **HMH** for a quick start near a group of surfers. Changing the crowd resets the other surfers while keeping your own position. Restarting a session randomizes the lineup.
+
+White dots on the minimap are nearby surfers. Orange dots are riding. Longboarders paddle into smaller waves earlier. Shortboarders need a steeper face, turn more sharply, and often miss small swells. Watch for surfers paddling back out, duck diving or rolling their boards under a wave.
+
+Surfers can give way or drop in, depending on who's already riding, their position at the peak and their temperament. A glancing bump can slow you down. A fast collision on a wave can throw both riders off. Someone you cut off may still be annoyed when you see them again.
+
+Nearby surfers wave, cheer or shout. The pause menu has separate switches for swearing and voices. Speech bubbles work without audio. Spoken lines use local English voices when available in your browser after a movement input. The speaker button also mutes nearby splashes and voices.
 
 ## Exploring the bay
 
@@ -39,5 +49,7 @@ The 9′2″ × 29″ × 4.1″ carbon-epoxy board is a Three.js model based on 
 - `npm test` exercises the simulation at a fixed 90 Hz, including stroke timing, stance placement, flat-water falls, wave alignment, 40 takeoff timings, a missed wave, a wipeout, recovery, a second paddle-out, landing, map scale, rock collision, access to both reefs, swell sizes, offshore closeouts and successful escapes.
 - `npm run check` launches a separate local server and Playwright with installed Google Chrome. It checks the phone menu and plays through a desktop ride, restart, practice locations, a big-day offshore takeoff, wipeout and recovery. Screenshots go in `test-results/`.
 - `npm run build` creates the deployable static site in `dist/`.
+
+The crowd simulation in `src/lineup.js` uses the same crest, wave height, and breaking sections as the player. `src/surfers.js` batches the NPC rigs and board shapes with Three.js instancing. The lineup tests inject a seeded random generator for repeatable rides, drop-ins and collisions.
 
 Stroke timing, grip targets, and two-bone arm animation are in `src/paddle.js`. The rider takes one step at a time in `src/stance.js`, with foot placements for crossing swells, takeoff, trim and carving. The main physics functions live in `src/surf.js`. The two map views live in `src/chart.js`. The ocean vertex shader in `src/ocean.js` mirrors the wave equation. Keep the two in sync when tuning the wave profile. The board samples the water under the nose, tail, rails and center to keep the deck above a steep face. The camera, blade contact and rider use the same floating position. A small correction toward the wave face helps the player stay on a ride while turning. The separate curled mesh in `src/barrels.js` uses the same moving break profile as the collision check. The scenery, character, board and ocean sounds are generated locally. The music loop is bundled with the game.

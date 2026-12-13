@@ -46,6 +46,10 @@ try {
   await musicPlaying(phone)
   await phone.locator('#help').tap()
   assert.ok(await phone.locator('#menu').isVisible())
+  assert.equal(await phone.inputValue('#crowd'), 'normal')
+  await phone.selectOption('#crowd', 'packed')
+  await phone.uncheck('#voices')
+  await phone.uncheck('#swearing')
   assert.ok(await phone.locator('#background').evaluate((track) => track.paused))
   await phone.locator('#continue').tap()
   await musicPlaying(phone)
@@ -72,6 +76,17 @@ try {
     console.log(await page.locator('#hint').textContent())
   }
   await snap(page, 'beach')
+  // Exercise the populated reef before the timed solo ride. A randomly
+  // timed collision should not invalidate the course and wave checks.
+  await page.click('#pause')
+  await page.click('#hmh')
+  await hint('HMH')
+  await page.waitForTimeout(1700)
+  await snap(page, 'lineup')
+  await page.click('#pause')
+  await page.selectOption('#crowd', 'solo')
+  await page.click('#reset')
+  await hint('walk to the water')
   await page.keyboard.down('w')
   await musicPlaying(page)
   await hint('Alternate pulls')

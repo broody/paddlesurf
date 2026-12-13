@@ -212,6 +212,13 @@ function endRide(p, fall = false, reason = '') {
   p.paddle = newPaddle()
   p.paddle.side = side
 }
+export function surferContact(p, hard) {
+  if (hard) return endRide(p, true, 'Board collision')
+  p.v *= 0.72
+  p.tipping = min(0.85, p.tipping + 0.43)
+  p.notice = 'Board bump'
+  p.until = p.t + 0.85
+}
 export function pivot(p) {
   if (p.mode !== 'paddle' || p.recovery || p.wet < 1 || p.pivot) return
   p.spin = cos(p.yaw) > 0 ? PI : 0

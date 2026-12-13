@@ -12,6 +12,7 @@
   <body>
     <audio id="background" src="/src/assets/morning-glide.mp3" preload="none" loop></audio>
     <canvas id="game"></canvas>
+    <div id="calls"></div>
     <div id="hud">
       <div id="spot">
         <svg viewBox="0 0 64 54" fill="currentColor">
@@ -116,11 +117,16 @@
           <div class="tutorial">
             Hold until the stroke bar fills, then release and switch sides. A left stroke turns you
             right. Step back to lift the nose over incoming swells, then return to center. To catch
-            a wave, face shore and pull about 2½ seconds out. For a steep drop, step back as you pull.
+            a wave, face shore and pull about 2½ seconds out. For a steep drop, step back as you
+            pull.
           </div>
           <label class="coach"
             ><input type="checkbox" checked id="coach" /> Show coaching tips</label
           >
+          <label class="coach"
+            ><input type="checkbox" id="swearing" checked /> Allow swearing</label
+          >
+          <label class="coach"><input type="checkbox" id="voices" checked /> Surfer voices</label>
           <button id="continue">Resume</button>
         </section>
         <section>
@@ -135,6 +141,15 @@
             <select id="day">
               <option value="good">Good day</option>
               <option value="big" selected>Big day · 10 / 15 ft</option>
+            </select>
+          </label>
+          <label class="conditions"
+            >Lineup
+            <select id="crowd">
+              <option value="solo">Solo</option>
+              <option value="quiet">Quiet · 8 surfers</option>
+              <option value="normal" selected>Normal · 20 surfers</option>
+              <option value="packed">Packed · 34 surfers</option>
             </select>
           </label>
           <div class="sites">

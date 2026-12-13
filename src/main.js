@@ -8,6 +8,8 @@ import { waterAudio } from './water-audio.js'
 import { spray } from './spray.js'
 import { strokeCue, fullPull } from './paddle.js'
 import { rider } from './rider.js'
+import { createLineup, updateLineup } from './lineup.js'
+import { surferView } from './surfers.js'
 import {
   boardPose,
   gravity,
@@ -66,6 +68,8 @@ scene.add(sun, sun.target, new T.HemisphereLight(0xfffaff, 0xffd5a5, 1.66))
 const sea = ocean(scene)
 land(scene)
 const player = rider(scene)
+const drawSurfers = surferView(scene)
+let lineup = createLineup()
 const splash = spray(scene)
 let p = start(),
   k = {},
@@ -100,6 +104,7 @@ function setMusic(on) {
 }
 function syncWater() {
   if (!effectsOn || document.hidden || menu.open) {
+    stopTalking()
     audio?.suspend()
     return
   }
@@ -108,6 +113,35 @@ function syncWater() {
     mixWater = waterAudio(audio)
   }
   if (audio.state !== 'running') audio.resume()
+}
+let speaking = null
+function stopTalking() {
+  if (speaking) window.speechSynthesis?.cancel()
+  speaking = null
+}
+// Only use installed local voices. The projected subtitles also work offline
+// on browsers without speech synthesis or an installed English voice.
+function calls() {
+  const synth = window.speechSynthesis
+  if (!synth || !effectsOn || !$('#voices').checked || firstMove || menu.open) return
+  for (const a of lineup.surfers) {
+    if (!a.chat || a.chat.spoken || p.t - a.chat.at > 0.45) continue
+    a.chat.spoken = true
+    const voices = synth.getVoices().filter((v) => v.localService && /^en[-_]/.test(v.lang))
+    if (!voices.length || synth.speaking) continue
+    const utterance = new SpeechSynthesisUtterance(
+      ($('#swearing').checked && a.chat.spicy) || a.chat.text,
+    )
+    utterance.voice = voices[a.look % voices.length]
+    utterance.volume = 0.85 - 0.034 * Math.min(20, distance(a, p))
+    utterance.pitch = 0.86 + (a.look % 6) * 0.055
+    utterance.rate = a.chat.kind === 'angry' ? 1.18 : 1.04
+    utterance.onend = utterance.onerror = () => {
+      if (speaking === utterance) speaking = null
+    }
+    speaking = utterance
+    synth.speak(utterance)
+  }
 }
 function startAudio() {
   if (firstMove) {
@@ -142,6 +176,7 @@ function pause() {
   $('#record').textContent =
     p.count + ' waves   ·   Best ride ' + Math.round(Math.max(p.ride, p.best)) + ' m'
   audio?.suspend()
+  stopTalking()
   music.pause()
   overview($('#chart'), p)
   menu.showModal()
@@ -149,6 +184,7 @@ function pause() {
 $('#pause').onclick = $('#help').onclick = $('#continue').onclick = pause
 function restart(spot) {
   p = start(p.bigDay, spot)
+  lineup = createLineup($('#crowd').value)
   heading = p.wet ? 0 : 0.275
   eyeY = p.wet ? surface(p.x, p.z, p.t, p.bigDay) + 3.08 : 2.61
   menu.close()
@@ -158,6 +194,9 @@ $('#road').onclick = () => restart(kahalewai)
 $('#outer').onclick = () => restart(outside)
 $('#hmh').onclick = () => restart(hmh)
 $('#rock').onclick = () => restart({ x: rock.x - 6, z: rock.z + 12 })
+$('#crowd').onchange = (e) => {
+  lineup = createLineup(e.target.value)
+}
 $('#day').onchange = (e) => {
   p.bigDay = e.target.value === 'big'
   overview($('#chart'), p)
@@ -248,14 +287,14 @@ for (let i = -54; i <= 54; i++) {
 }
 let lastHint, lastRead
 function hud() {
-  map(ctx, p)
+  map(ctx, p, lineup.surfers)
   ribbon.style.transform = 'translateX(' + (-angle(heading) * 468) / PI + 'px)'
   const walk = p.mode === 'walk',
     ride = p.mode === 'ride',
     dist = shore(p.x) - p.z
   const sec = eta(p)
   const away = cos(p.yaw) > 0.2
-  const lineup = Math.round(distance(p, inside))
+  const lineupDistance = Math.round(distance(p, inside))
   const key = (x) => '<kbd>' + x + '</kbd>'
   const section = breakingWaveAt(p.x, p.z, p.t, p.bigDay)
   const weight = gravity(p)
@@ -317,8 +356,8 @@ function hud() {
     hint = pulls + ' Outer reef  ·  ' + Math.round(distance(p, outside)) + ' m'
   else if (away && p.z < -74)
     hint = pulls + ' HMH lineup  ·  ' + Math.round(distance(p, hmh)) + ' m'
-  else if (lineup <= 14 && p.z <= -59 && away) hint = key('Space') + ' Turn toward shore'
-  else if (away) hint = pulls + ' Paddle to the lineup  ·  ' + lineup + ' m'
+  else if (lineupDistance <= 14 && p.z <= -59 && away) hint = key('Space') + ' Turn toward shore'
+  else if (away) hint = pulls + ' Paddle to the lineup  ·  ' + lineupDistance + ' m'
   else if (dist < 20) hint = key('Space') + ' Turn out to sea'
   else if (!wave.aligned)
     hint =
@@ -454,7 +493,10 @@ function draw(dt) {
   )
   sun.position.set(p.x - 21, 26, p.z - 14)
   sun.target.position.set(p.x, 0, p.z)
-  if (effectsOn && audio?.state === 'running') mixWater(p)
+  drawSurfers(lineup, p, camera, $('#swearing').checked)
+  calls()
+  if (effectsOn && audio?.state === 'running')
+    mixWater(p, audio.currentTime, lineup.surfers, heading)
   hud()
   renderer.render(scene, camera)
 }
@@ -467,6 +509,7 @@ function frame(now) {
     acc += dt
     while (acc >= 1 / 90) {
       update(p, k.strokeTap ? { ...k, [k.strokeTap]: true } : k, 1 / 90)
+      updateLineup(lineup, p, 1 / 90)
       k.strokeTap = null
       acc -= 1 / 90
     }

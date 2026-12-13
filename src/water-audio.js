@@ -111,12 +111,13 @@ export function waterAudio(ctx) {
       lift = kind === 'lift'
     src.buffer = lift ? drips : entry
     src.playbackRate.value = (fall ? 0.48 : lift ? 1.26 : 0.95) * (0.91 + 0.18 * Math.random())
-    gain.gain.value = fall ? 0.79 : lift ? 0.27 * amount : 0.48 * amount
+    gain.gain.value = (fall ? 0.79 : lift ? 0.27 : 0.48) * amount
     pan.pan.value = 0.55 * side
     src.connect(gain).connect(pan).connect(master)
     src.start(time)
   }
-  return (p, time = ctx.currentTime) => {
+  const heard = new WeakMap()
+  return (p, time = ctx.currentTime, surfers = [], heading = p.yaw) => {
     const wave = nextWave(p.x, p.z, p.t - 2.6)
     const seconds = eta(p, wave)
     const size = faceHeight(p.x, p.z, wave, p.bigDay)
@@ -149,5 +150,24 @@ export function waterAudio(ctx) {
       a.side * 0.48,
     )
     events(p, (kind, side, amount) => play(kind, side, amount, time))
+    for (const surfer of surfers) {
+      const dx = surfer.x - p.x,
+        dz = surfer.z - p.z
+      const distance = Math.hypot(dx, dz)
+      if (distance > 20) continue
+      const falling = surfer.mode === 'fall' && surfer.age > 0.32 && surfer.age < 0.63
+      const pulling = (surfer.mode === 'in' || surfer.mode === 'out') && surfer.dive < 0.3
+      if (!falling && !pulling) continue
+      const event = falling ? 'fall' + surfer.falls : Math.floor(surfer.phase / Math.PI)
+      if (heard.get(surfer) === event) continue
+      heard.set(surfer, event)
+      const pan = (dx * Math.cos(heading) + dz * Math.sin(heading)) / Math.max(distance, 1)
+      play(
+        falling ? 'fall' : 'plant',
+        pan * 1.65,
+        (1 - distance / 20) ** 2 * (falling ? 0.77 : 0.22),
+        time,
+      )
+    }
   }
 }
