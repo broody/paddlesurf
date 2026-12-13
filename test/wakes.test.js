@@ -1,25 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { paddleHand } from '../src/surfers.js'
 import { wakeMap, wakeWidth } from '../src/wakes.js'
-
-test('both prone strokes pull toward the tail underwater and return forward above the rail', () => {
-  for (const side of [-1, 1]) {
-    let underwater = 0
-    for (let i = 0; i < 180; i++) {
-      const t = (i * Math.PI) / 90
-      const hand = paddleHand(t, side)
-      const next = paddleHand(t + 0.01, side)
-      if (hand.y < -0.05) {
-        assert.ok(next.z > hand.z)
-        assert.ok(paddleHand(t, -side).y > 0.1)
-        underwater++
-      }
-      if (hand.y > 0.1) assert.ok(next.z < hand.z)
-    }
-    assert.ok(underwater > 60)
-  }
-})
 
 function density(wakes, x, z) {
   const { data, width } = wakes.texture.image

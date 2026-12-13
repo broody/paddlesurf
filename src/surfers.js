@@ -2,6 +2,7 @@ import * as T from 'three'
 import { distance, shore } from './bay.js'
 import { mix, sand, smooth, surface } from './surf.js'
 import { crowds } from './lineup.js'
+import { surferArm, surferPose } from './surfer-pose.js'
 
 const { sin, cos, PI, abs } = Math
 const v = (x, y, z) => new T.Vector3(x, y, z)
@@ -10,18 +11,27 @@ const colors = [0xff633c, 0x27dbbf, 0xffc635, 0xe7fbff, 0x3695dc, 0x193752, 0xef
 const skin = [0x9a5035, 0xf3b080, 0xd17c49, 0x83452c, 0xed9969]
 const hair = [0x2d1f24, 0x482b1b, 0x191827, 0xcb8141, 0x382323]
 
-// Board-local -Z is the nose. Pull toward +Z under water, then swing
-// forward with a high elbow and the hand clear of the rail.
-export function paddleHand(phase, side) {
-  const stroke = phase + (side > 0 ? PI : 0)
-  const pull = sin(stroke)
-  const reach = cos(stroke)
-  const recovery = Math.max(0, -pull)
-  return v(
-    side * (0.36 + 0.18 * recovery - 0.035 * pull),
-    0.03 - 0.25 * pull + 0.26 * recovery,
-    -0.26 - 0.51 * reach,
-  )
+// Shapes run from the proximal joint at y=0 to the distal joint at y=1.
+// The profiles stay shared by the whole lineup, even with different outfits.
+function profile(rows, sides = 12) {
+  const pos = [],
+    indices = []
+  for (const [i, [y, w, d = w]] of rows.entries()) {
+    for (let j = 0; j < sides; j++) {
+      const a = (j * 2 * PI) / sides
+      pos.push(w * sin(a), y, d * cos(a))
+      if (i) {
+        const k = i * sides + j,
+          l = i * sides + ((j + 1) % sides)
+        indices.push(k - sides, l - sides, k, l - sides, l, k)
+      }
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  return geo
 }
 
 // Hull cross sections have rolled rails, a raised nose and a colored rail band.
@@ -79,7 +89,93 @@ export function surferView(scene) {
     return mesh
   }
   const boards = [batch(hull(false), 1), batch(hull(true), 1)]
-  const round = batch(new T.IcosahedronGeometry(1, 1), 33)
+  const round = batch(new T.IcosahedronGeometry(1, 1), 50)
+  const face = batch(
+    profile(
+      [
+        [-0.133, 0, 0],
+        [-0.115, 0.055, 0.079],
+        [-0.075, 0.083, 0.105],
+        [-0.022, 0.099, 0.116],
+        [0.051, 0.101, 0.114],
+        [0.101, 0.085, 0.095],
+        [0.14, 0],
+      ],
+      16,
+    ),
+    1,
+  )
+  const torso = batch(
+    profile(
+      [
+        [-0.08, 0.12, 0.095],
+        [0, 0.151, 0.112],
+        [0.2, 0.141, 0.102],
+        [0.43, 0.158, 0.112],
+        [0.71, 0.192, 0.133],
+        [0.88, 0.212, 0.14],
+        [1, 0.211, 0.12],
+        [1.08, 0.14, 0.082],
+        [1.115, 0.055, 0.054],
+        [1.12, 0],
+      ],
+      18,
+    ),
+    1,
+  )
+  const sleeve = batch(
+    profile([
+      [-0.17, 0],
+      [-0.1, 0.062],
+      [0.025, 0.077],
+      [0.23, 0.072],
+      [0.5, 0.064],
+      [0.55, 0.066],
+      [0.57, 0.051],
+    ]),
+    2,
+  )
+  const bicep = batch(
+    profile([
+      [0.51, 0.057],
+      [0.61, 0.06],
+      [0.82, 0.05],
+      [1, 0.045],
+    ]),
+    2,
+  )
+  const forearm = batch(
+    profile([
+      [0, 0.044],
+      [0.22, 0.052],
+      [0.43, 0.048],
+      [0.76, 0.033],
+      [1, 0.028],
+    ]),
+    2,
+  )
+  const trunks = batch(
+    profile([
+      [-0.12, 0.073],
+      [0, 0.09],
+      [0.23, 0.098],
+      [0.62, 0.087],
+      [0.8, 0.087],
+      [0.82, 0.062],
+    ]),
+    2,
+  )
+  const calf = batch(
+    profile([
+      [0, 0.061],
+      [0.19, 0.066],
+      [0.33, 0.065],
+      [0.68, 0.04],
+      [0.94, 0.033],
+      [1, 0.036],
+    ]),
+    2,
+  )
   const bone = batch(new T.CylinderGeometry(0.82, 1, 1, 9), 18)
   const foam = batch(new T.IcosahedronGeometry(1, 0), 30)
   foam.castShadow = false
@@ -106,45 +202,95 @@ export function surferView(scene) {
     )
   }
 
+  function limb(mesh, col, start, end, frame) {
+    const axis = end.clone().sub(start)
+    const length = axis.length()
+    put(
+      mesh,
+      col,
+      start,
+      v(1, length, 1),
+      frame || new T.Quaternion().setFromUnitVectors(up, axis.normalize()),
+    )
+  }
+
+  function hand(col, elbow, wrist, s, paddle, phase, near) {
+    const along = wrist.clone().sub(elbow).normalize()
+    const recovery = Math.max(0, s * sin(phase))
+    // Loose fingers skim the surface on recovery and point down in the pull.
+    along.y -= paddle * (0.18 + 0.53 * recovery)
+    along.z -= paddle * 0.23
+    along.normalize()
+    const normal = new T.Vector3().crossVectors(v(1, 0, 0), along).normalize()
+    const across = along.clone().cross(normal)
+    const q = new T.Quaternion().setFromRotationMatrix(
+      new T.Matrix4().makeBasis(across, along, normal),
+    )
+    put(round, col, wrist.clone().addScaledVector(along, 0.064), v(0.047, 0.093, 0.023), q)
+    if (!near) return
+    const base = wrist.clone().addScaledVector(along, 0.072)
+    put(round, col, base.clone().addScaledVector(across, -s * 0.042), v(0.017, 0.042, 0.016), q)
+    for (let i = 0; i < 4; i++) {
+      const tip = base
+        .clone()
+        .addScaledVector(along, 0.049)
+        .addScaledVector(across, s * (i - 1.5) * 0.019)
+      put(round, col, tip, v(0.011, 0.057 - 0.007 * Math.abs(i - 1), 0.012), q)
+    }
+  }
+
   function body(a, t, near, fall) {
     const n = a.look
     const suit = n % 6 === 0
     const flesh = skin[n % skin.length],
       top = suit ? 0x183048 : colors[(n >> 3) % 8]
     const shorts = suit ? top : n % 2 ? 0x183048 : 0x304364
-    const side = a.goofy ? -1 : 1
-    const sit = a.sit * (1 - fall),
-      walk = a.walk
-    const rise = smooth(0, 1, a.stand) * (1 - fall)
-    const paddle = (1 - sit) * (1 - rise) * (1 - walk)
-    const carve = a.lean * rise
-    const travel = a.long ? 0.17 * sin(a.age * 1.6) : 0
-    const pump = rise * (a.long ? 0.04 : 0.095) * sin(a.age * (a.long ? 3 : 6))
-    const roll = -sin(a.phase) * paddle
-    const hips = v(
-      0.04 * side * rise,
-      0.16 + 0.04 * sit + 0.58 * rise + 0.69 * walk + pump,
-      0.23 + 0.04 * sit + rise * (travel - 0.13) - 0.23 * walk,
+    const pose = surferPose(a, fall)
+    const { side, sit, walk, rise, paddle, travel, pump, hips, chest, head, right, spine, back } =
+      pose
+    const frame = new T.Quaternion().setFromRotationMatrix(
+      new T.Matrix4().makeBasis(right, spine, back),
     )
-    const chest = hips
-      .clone()
-      .add(
-        v(
-          0.07 * roll + 0.21 * carve,
-          0.18 + 0.32 * sit + 0.27 * rise + 0.34 * walk,
-          -0.46 * paddle - 0.09 * sit - 0.16 * rise,
-        ),
-      )
-    const head = chest.clone().add(v(carve * 0.08, 0.22, -0.13 * paddle - 0.04))
-    span(top, chest, hips, 0.2, 0.143)
-    ball(top, chest, 0.2, 0.102, 0.133)
-    ball(shorts, hips, 0.17, 0.106, 0.138)
-    span(flesh, chest, head, 0.068)
-    ball(flesh, head, 0.107, 0.136, 0.117)
-    ball(hair[(n >> 2) % 5], head.clone().add(v(0, 0.079, 0.021)), 0.119, 0.096, 0.129)
+    limb(torso, top, hips, chest, frame)
     if (near) {
-      ball(flesh, head.clone().add(v(0, -0.008, -0.112)), 0.024, 0.027, 0.02)
-      if (n % 3 === 1) ball(hair[(n >> 2) % 5], head.clone().add(v(0, 0.12, 0.13)), 0.073)
+      put(round, shorts, hips.clone().addScaledVector(spine, 0.045), v(0.154, 0.032, 0.114), frame)
+      put(
+        round,
+        0xe6e5c9,
+        chest.clone().addScaledVector(back, 0.139).addScaledVector(spine, -0.078),
+        v(0.044, 0.044, 0.004),
+        frame,
+      )
+      put(
+        round,
+        top,
+        chest.clone().addScaledVector(back, 0.143).addScaledVector(spine, -0.078),
+        v(0.028, 0.028, 0.004),
+        frame,
+      )
+    }
+    put(round, shorts, hips, v(0.167, 0.109, 0.128), frame)
+    span(flesh, chest, head, 0.072)
+    put(round, top, chest.clone().lerp(head, 0.21), v(0.095, 0.036, 0.086), frame)
+    put(face, flesh, head, v(1, 1, 1))
+    const locks = hair[(n >> 2) % 5]
+    ball(locks, head.clone().add(v(0, 0.079, 0.021)), 0.116, 0.096, 0.13)
+    if (near) {
+      ball(flesh, head.clone().add(v(0, -0.01, -0.114)), 0.017, 0.024, 0.017)
+      ball(0x672e25, head.clone().add(v(0, -0.055, -0.108)), 0.022, 0.003, 0.005)
+      ball(locks, head.clone().add(v(0, 0.025, 0.068)), 0.1, 0.093, 0.072)
+      if (n % 3 === 1) ball(locks, head.clone().add(v(0, 0.12, 0.13)), 0.073)
+      if (n % 3 === 2) {
+        for (let i = 0; i < 5; i++) {
+          ball(
+            locks,
+            head.clone().add(v((i - 2) * 0.036, 0.1 + 0.018 * cos(i * 2), -0.058)),
+            0.052,
+            0.051,
+            0.067,
+          )
+        }
+      }
     }
     const greeting = a.chat && (a.chat.kind === 'greet' || a.chat.kind === 'angry')
     const age = greeting ? t - a.chat.at : 10
@@ -155,46 +301,54 @@ export function surferView(scene) {
       const hip = hips.clone().add(v(s * 0.09, 0, 0.046 * s * side * rise))
       const knee = v(
         s * (0.106 + 0.214 * sit) - side * rise * 0.11,
-        0.138 - sit * 0.13 + rise * 0.31 + pump * 0.45 + walk * 0.29,
+        0.125 - sit * 0.13 + rise * 0.31 + pump * 0.45 + walk * 0.29,
         0.62 * paddle - 0.013 * sit + (footZ - rise * 0.19) * 0.78 + (0.2 * stride - 0.11) * walk,
       )
       const crossing = rise * (a.long ? 0.064 : 0) * Math.max(0, s * cos(a.age * 1.6))
       const ankle = v(
         s * (0.11 + 0.23 * sit) * (1 - 0.6 * rise),
-        0.098 - 0.045 * walk - 0.43 * sit + crossing + 0.104 * walk * Math.max(0, s * cos(a.phase)),
+        0.102 -
+          0.047 * walk +
+          0.027 * paddle * (1 + stride) -
+          0.43 * sit +
+          crossing +
+          0.104 * walk * Math.max(0, s * cos(a.phase)),
         1.02 * paddle + 0.12 * sit + footZ + walk * 0.34 * stride,
       )
-      span(shorts, hip, knee, 0.098)
-      span(suit ? top : flesh, knee, ankle, 0.075)
-      ball(flesh, ankle, 0.054 + 0.052 * rise, 0.046, 0.108 - 0.04 * rise + 0.035 * walk)
+      const limbColor = suit ? top : flesh
+      limb(trunks, shorts, hip, knee)
+      span(limbColor, hip.clone().lerp(knee, 0.76), knee, 0.067)
+      limb(calf, limbColor, knee, ankle)
+      const toe = v(-side * rise * 0.1, -0.013, 0.078 * paddle - 0.045 * rise - 0.073 * walk)
+      ball(flesh, ankle, 0.04, 0.047, 0.053)
+      ball(flesh, ankle.clone().add(toe), 0.053 + 0.052 * rise, 0.038, 0.105 - 0.04 * rise)
       if (near) {
-        ball(flesh, head.clone().add(v(s * 0.041, 0.015, -0.109)), 0.013, 0.012, 0.008)
-        ball(0x282129, head.clone().add(v(s * 0.041, 0.015, -0.113)), 0.01)
+        ball(flesh, head.clone().add(v(s * 0.098, -0.001, 0.005)), 0.018, 0.033, 0.021)
+        ball(locks, head.clone().add(v(s * 0.038, 0.036, -0.103)), 0.022, 0.005, 0.008)
+        ball(0x282129, head.clone().add(v(s * 0.037, 0.014, -0.107)), 0.008)
         ball(suit ? top : flesh, knee, 0.071)
       }
-      const shoulder = chest.clone().add(v(s * (0.2 - rise * 0.09), 0, side * s * rise * 0.15))
-      const hand = paddleHand(a.phase, s)
-      hand.lerp(v(s * 0.34, 0.09, -0.025), sit)
-      hand.lerp(
-        v(s * 0.48 + carve * 0.15, chest.y - 0.17 + s * carve * 0.22, chest.z + s * side * 0.49),
-        rise,
-      )
-      hand.lerp(v(s * 0.25, 0.79, -0.32 * stride), walk)
-      if (s > 0) hand.lerp(v(0.39 + 0.14 * sin(13 * age), 1.27, -0.13), wave)
-      else hand.lerp(v(-0.33, 0.79, 0.03), walk)
-      const elbow = shoulder.clone().lerp(hand, 0.52)
-      elbow.x += s * (0.078 + 0.075 * paddle)
-      elbow.y +=
-        paddle * (0.1 + 0.13 * Math.max(0, s * sin(a.phase))) -
-        0.1 * (rise + sit) +
-        (s > 0 ? wave * 0.1 : 0)
-      elbow.z += 0.085
-      span(top, shoulder, elbow, 0.074)
-      span(suit ? top : flesh, elbow, hand, 0.055)
-      ball(flesh, hand, 0.049, 0.066, 0.05)
-      if (near) {
-        ball(top, shoulder, 0.072)
-        ball(suit ? top : flesh, elbow, 0.053)
+      const { shoulder, elbow, wrist } = surferArm(a, pose, s, wave, age)
+      ball(top, shoulder, 0.079, 0.077, 0.081)
+      limb(sleeve, top, shoulder, elbow)
+      limb(bicep, limbColor, shoulder, elbow)
+      ball(limbColor, elbow, 0.047)
+      limb(forearm, limbColor, elbow, wrist)
+      ball(limbColor, wrist, 0.029)
+      hand(flesh, elbow, wrist, s, paddle, a.phase, near)
+      // Short-lived drops at the hand entering or leaving the water.
+      if (near && paddle > 0.9 && !fall && a.dive < 0.2 && (a.mode === 'in' || a.mode === 'out')) {
+        const splash = 1 - smooth(0.01, 0.125, Math.abs(wrist.y + 0.015))
+        for (let i = 0; splash && i < 6; i++) {
+          const life = (a.phase * 1.65 + i * 0.618) % 1
+          const radius = 0.016 * splash * (1 - 0.55 * life)
+          const drop = v(
+            wrist.x + s * (0.03 + life * 0.09),
+            -0.035 + 0.12 * splash * sin(PI * life),
+            wrist.z + 0.1 * life * cos(i * 4),
+          )
+          put(foam, 0xe2ffff, drop, v(radius, radius * 1.6, radius))
+        }
       }
     }
     return head.applyMatrix4(root)
@@ -275,7 +429,7 @@ export function surferView(scene) {
 
       if (range > 60 || a.walk || (a.v < 0.6 && !fall)) continue
       root.identity()
-      const count = fall ? 30 : a.mode === 'ride' ? 21 : 8
+      const count = fall ? 30 : a.mode === 'ride' ? 21 : 14
       for (let j = 0; j < count; j++) {
         const u = (t * 2.3 + j * 0.618) % 1
         const reach = fall ? 1.42 : 0.1 * a.v * (1 - (j % 2 ? 1 : -1) * a.lean * 0.65)
@@ -286,7 +440,7 @@ export function surferView(scene) {
           foam,
           0xe2ffff,
           v(a.x + dx * f - dz * s, height, a.z + dz * f + dx * s),
-          v(0.028, 0.02, 0.031),
+          !fall && a.mode !== 'ride' ? v(0.017, 0.009, 0.019) : v(0.028, 0.02, 0.031),
         )
       }
     }
