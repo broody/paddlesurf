@@ -60,3 +60,13 @@ test('a wipeout splash coincides with the rider hitting the water', () => {
   assert.equal(sounds[0].kind, 'fall')
   assert.ok(Math.abs(sounds[0].time - p.down - remount.impact) < 1 / 90)
 })
+
+test('swimming adds hand splashes only when the player starts retrieving', () => {
+  const { step, sounds } = recording()
+  step({ back: true }, 180)
+  step({}, 270)
+  assert.equal(sounds.length, 1)
+  step({ up: true }, 64)
+  assert.ok(sounds.some(({ kind }) => kind === 'plant'))
+  assert.equal(sounds.filter(({ kind }) => kind === 'fall').length, 1)
+})

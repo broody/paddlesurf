@@ -49,7 +49,7 @@ export function launchPose(p, waterline) {
 // A thrown rider has momentum. On the return he pulls on the rails, climbs
 // to his knees, then brings the feet under him one at a time.
 export function recoveryPose(p, stance) {
-  const t = p.t - p.down
+  const t = p.recovery.clock
   const forward = p.pearl || p.recovery.forward
   const backward = p.recovery.backward
   const flight = smooth(0, 0.57, t)

@@ -221,6 +221,7 @@ export function surfBoard(parent) {
   handle.position.y = 0.06
   group.add(handle)
   const plug = new T.Mesh(new T.RingGeometry(0.012, 0.024, 24), graphite)
+  plug.name = 'leashPlug'
   plug.position.set(0, deck(0.97, 0) + 0.003, 0.97 * halfLength)
   plug.rotation.x = -Math.PI / 2 - 0.09
   group.add(plug)

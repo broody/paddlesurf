@@ -35,6 +35,7 @@ function splashBuffer(ctx, lift) {
 export function waterEvents() {
   let previous,
     stroke,
+    handStroke,
     planted = false,
     depth = 0,
     impacted = false
@@ -58,6 +59,11 @@ export function waterEvents() {
       play('plant', a.side, a.front ? 0.9 : 1)
     }
     if (planted) depth = Math.max(depth, a.depth)
+    const r = p.recovery
+    const beat = r?.phase === 'retrieve' ? Math.floor(r.stroke / Math.PI) : null
+    if (beat !== null && beat !== handStroke && (r.swim > 0.4 || r.pull > 0.4))
+      play('plant', beat % 2 ? -1 : 1, 0.38 * r.swim + 0.2 * r.pull)
+    handStroke = beat
     if (!p.recovery) impacted = false
     else if (!impacted && p.t - p.down >= remount.impact) {
       impacted = true

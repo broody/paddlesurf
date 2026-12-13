@@ -1,4 +1,4 @@
-import { approach, paddle } from './inputs.js'
+import { approach, paddle, retrieve } from './inputs.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { start, update, pivot, crest, surface, spacing } from '../src/surf.js'
@@ -40,7 +40,7 @@ test('holding a turn across the face produces lateral travel, then a wipeout and
   assert.ok(p.x < x - 1)
   for (let i = 0; i < 90 * 4 && p.mode === 'ride'; i++) update(p, { right: true }, dt)
   assert.equal(p.mode, 'fall')
-  advance(p, 2)
+  retrieve(p)
   assert.equal(p.mode, 'paddle')
   assert.equal(p.yaw, 0)
 })

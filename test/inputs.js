@@ -1,4 +1,4 @@
-import { eta, incomingSwell } from '../src/surf.js'
+import { eta, incomingSwell, update } from '../src/surf.js'
 
 // A player holding through the pull and switching sides as the blade
 // reaches the hip. The helpers only use the normal game inputs.
@@ -26,4 +26,9 @@ export function approach(p, lead = 2.55) {
   if (p.paddle.key?.startsWith('front') || p.paddle.queued || (eta(p) < lead && eta(p) > 2.04))
     return paddle(p)
   return {}
+}
+
+export function retrieve(p, key = 'back') {
+  update(p, {}, 1 / 90)
+  for (let i = 0; i < 900 && p.recovery; i++) update(p, { [key]: true }, 1 / 90)
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { start, update, boardPose, balanceLimit, takeoff, crest, speed } from '../src/surf.js'
 import { inside, hmh, outside } from '../src/bay.js'
-import { paddle } from './inputs.js'
+import { paddle, retrieve } from './inputs.js'
 
 const dt = 1 / 90
 function run(p, seconds, keys = {}) {
@@ -33,7 +33,7 @@ test('overloading either end while slow leads to a directional fall and clean re
     assert.match(p.notice, /Lost balance/)
     assert.equal(p.recovery.backward, sign < 0)
     assert.equal(p.recovery.forward, sign > 0)
-    run(p, 3)
+    retrieve(p, 'up')
     assert.equal(p.mode, 'paddle')
     assert.equal(p.trim, 0)
     assert.equal(p.tipping, 0)

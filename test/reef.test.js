@@ -1,4 +1,4 @@
-import { approach, paddle, paddleOut } from './inputs.js'
+import { approach, paddle, paddleOut, retrieve } from './inputs.js'
 import { deckSamples } from '../src/board.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -129,7 +129,7 @@ test('the falling lip knocks a paddler off and releases them after the wave pass
   assert.equal(p.count, 0)
   assert.equal(p.pivot, false)
   assert.equal(p.best, 0)
-  for (let i = 0; i < 180; i++) update(p, {}, dt)
+  retrieve(p)
   assert.equal(p.mode, 'paddle')
 })
 
@@ -264,7 +264,7 @@ test('a timely step back clears the crest, a late or missed step buries the nose
           assert.equal(p.mode, 'fall')
           assert.match(p.notice, /Nose buried/)
           assert.ok(p.recovery.forward)
-          for (let i = 0; i < 270; i++) update(p, {}, dt)
+          retrieve(p, 'up')
           assert.equal(p.dive, 0)
           assert.equal(p.mode, 'paddle')
           assert.equal(p.recovery, null)

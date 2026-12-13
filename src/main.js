@@ -323,7 +323,15 @@ function hud() {
     }
   }
   let hint
-  if (p.until > p.t) hint = p.notice
+  const retrieving = p.recovery?.phase === 'retrieve'
+  if (retrieving) {
+    const gap = p.recovery.gap.toFixed(1) + ' m'
+    if (p.trimLocked) hint = coarse.matches ? 'Release to recover' : 'Release W / S to recover'
+    else if (k.up) hint = 'Swimming to board  ·  ' + gap
+    else if (k.back) hint = 'Pulling leash  ·  ' + gap
+    else hint = 'Hold ' + key('W') + ' Swim or ' + key('S') + ' Pull leash  ·  ' + gap
+  } else if (p.recovery?.phase === 'climb') hint = 'Climbing back on…'
+  else if (p.until > p.t) hint = p.notice
   else if (walk)
     hint = away
       ? 'Hold ' + key('W') + ' to walk to the water'
@@ -395,26 +403,29 @@ function hud() {
     for (const button of document.querySelectorAll('#touch [data-key]')) {
       const action = button.dataset.key
       if (action.startsWith('front')) button.hidden = !paddling
+      if (action === 'left' || action === 'right') button.hidden = !!p.recovery
       const label = {
-        up: walk ? 'Walk' : 'Nose',
-        back: walk ? 'Back' : 'Tail',
+        up: p.recovery ? 'Swim' : walk ? 'Walk' : 'Nose',
+        back: p.recovery ? 'Pull leash' : walk ? 'Back' : 'Tail',
         left: paddling ? 'Sweep L' : '‹',
         right: paddling ? 'Sweep R' : '›',
       }[action]
       if (label && label !== button.textContent) button.textContent = label
     }
   }
-  $('#hint').hidden = !$('#coach').checked && !ride && !danger && p.until <= p.t
+  $('#hint').hidden = !$('#coach').checked && !p.recovery && !ride && !danger && p.until <= p.t
   if (lastHint !== hint) {
     $('#hint').innerHTML = hint
     lastHint = hint
   }
   const forecast = p.beach === kahalewai ? '1–2 ft' : p.bigDay ? 'HMH · 10 ft' : 'HMH · 5–6 ft'
-  const reading = walk
-    ? '<svg viewBox="0 0 24 20" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"><path d="M2 7q3-4 7 0t7 0q3-3 6 0M2 13q3-4 7 0t7 0q3-3 6 0"/></svg> ' +
-      forecast +
-      '  ·  10 s'
-    : (p.v * 3.6).toFixed(1) + ' km/h'
+  const reading = p.recovery
+    ? ''
+    : walk
+      ? '<svg viewBox="0 0 24 20" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"><path d="M2 7q3-4 7 0t7 0q3-3 6 0M2 13q3-4 7 0t7 0q3-3 6 0"/></svg> ' +
+        forecast +
+        '  ·  10 s'
+      : (p.v * 3.6).toFixed(1) + ' km/h'
   if (lastRead !== reading) {
     $('#reading').innerHTML = reading
     lastRead = reading
@@ -439,7 +450,8 @@ function draw(dt) {
   // Move around the shoulder before the approaching crest obscures the takeoff.
   const sec = eta(p)
   const incoming = (1 - smooth(0.9, 2.7, Math.min(sec, 10 - sec))) * smooth(0.3, 0.9, -cos(p.yaw))
-  const recoveryAge = p.recovery ? p.t - p.down : 0
+  const recoveryAge = p.recovery?.clock ?? 0
+  const floating = smooth(0.42, 1, recoveryAge) * (1 - smooth(1.02, 1.68, recoveryAge))
   const climbing = p.recovery ? 1 - smooth(1.48, 2.77, recoveryAge) : 0
   const shoulder = offshore * (p.mode === 'ride' ? 1 : Math.max(incoming, climbing))
   // Look back along the hollow from the open shoulder as the lip throws.
@@ -459,14 +471,17 @@ function draw(dt) {
   const radius =
     mix(5.34, 6.12, p.wet) +
     portrait * 1.25 +
+    portrait * floating * 3.2 +
     shoulder * 1.25 +
     tube * 0.85 -
     0.82 * boarding -
     1.15 * climbing * smooth(0.55, 1.35, recoveryAge)
-  const cx = p.x - sin(heading) * radius,
-    cz = p.z + cos(heading) * radius
+  const focusX = floating ? mix(p.x, p.recovery.swimmer.x, 0.48 * floating) : p.x
+  const focusZ = floating ? mix(p.z, p.recovery.swimmer.z, 0.48 * floating) : p.z
+  const cx = focusX - sin(heading) * radius,
+    cz = focusZ + cos(heading) * radius
   const targetHeight = mix(sand(p.x, p.z), afloat.height - 0.102, p.wet)
-  const targetEye = targetHeight + 2.17 + 0.91 * p.wet - shoulder * 1.22
+  const targetEye = targetHeight + 2.17 + 0.91 * p.wet - shoulder * 1.22 + 0.67 * floating
   eyeY = mix(eyeY, targetEye, 1 - Math.exp(-dt * 4))
   let lift = Math.max(0, 1.6 + surface(cx, cz, p.t, p.bigDay) - eyeY - pitch * radius)
   // Keep the crest between the chase camera and the deck out of the sightline.
@@ -485,6 +500,7 @@ function draw(dt) {
       0.117 * p.wet -
       0.139 * boarding -
       0.092 * climbing * sightline -
+      (0.24 - portrait * 0.14) * floating -
       pitch -
       0.031 * portrait +
       0.13 * shoulder +

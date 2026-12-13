@@ -1,8 +1,9 @@
+import { boardLength } from '../src/board.js'
 import { approach } from './inputs.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { hmh, outside, launch, kahalewai, shore } from '../src/bay.js'
-import { start, update, boardPose, rideWeight, pivot, remount } from '../src/surf.js'
+import { hmh, outside, launch, kahalewai, shore, rock } from '../src/bay.js'
+import { start, update, boardPose, rideWeight, pivot, remount, leashLength } from '../src/surf.js'
 import { stancePose } from '../src/stance.js'
 import { launchPose, recoveryPose } from '../src/boarding.js'
 
@@ -57,7 +58,9 @@ function wipeout(spot) {
   return p
 }
 function poseAt(p, age) {
-  while (p.t - p.down < age) update(p, {}, dt)
+  for (let i = 0; i < 900 && p.recovery.clock < age; i++)
+    update(p, { up: p.recovery.phase === 'retrieve' }, dt)
+  assert.ok(p.recovery.clock >= age)
   const stance = stancePose(p, boardPose(p).rotation, rideWeight(p))
   return recoveryPose(p, stance)
 }
@@ -74,9 +77,9 @@ test('pearling throws the rider forward and a closing lip knocks him sideways', 
   for (const p of [nose, lip]) {
     const swimming = poseAt(p, 1.07)
     assert.ok(swimming.hip.y < 0 && swimming.brace > 0.99)
-    assert.ok(Math.abs(p.yaw) > 0 && Math.abs(p.yaw) < Math.abs(p.recovery.yaw))
+    assert.equal(p.recovery.phase, 'climb')
     const kneel = poseAt(p, remount.kneeling)
-    assert.equal(p.yaw, 0)
+    assert.ok(Math.abs(p.yaw) < Math.abs(p.recovery.looseYaw))
     assert.ok(kneel.hip.y > 0.4 && kneel.hip.y < 0.52)
     assert.ok(kneel.feet.every((f) => f.ankle.z > 0.4))
     const step = poseAt(p, 2.29)
@@ -97,4 +100,63 @@ test('a forward stroke held while standing up waits until recovery finishes', ()
   }
   assert.equal(p.recovery, null)
   assert.ok(p.paddle.front && p.paddle.phase > 0)
+})
+
+test('a held trim key and idle time cannot retrieve the board after a flat-water fall', () => {
+  const p = start(true, rock)
+  for (let i = 0; i < 540; i++) update(p, { back: true }, dt)
+  assert.ok(p.trimLocked)
+  assert.equal(p.recovery.phase, 'retrieve')
+  const gap = p.recovery.gap
+  assert.ok(gap > 0.4 && gap < 1.8)
+  for (let i = 0; i < 900; i++) update(p, {}, dt)
+  assert.equal(p.recovery.gap, gap)
+  assert.equal(p.mode, 'fall')
+  assert.equal(p.recovery.clock, remount.reach)
+  for (let i = 0; i < 360; i++) update(p, { up: true }, dt)
+  assert.equal(p.recovery, null)
+  assert.equal(p.trim, 0)
+  update(p, {}, dt)
+  update(p, { up: true }, dt)
+  assert.ok(p.trim > 0)
+})
+
+test('an outer lip carries the board shoreward and the leash tows the rider on subsequent waves', () => {
+  const p = wipeout(outside)
+  const r = p.recovery
+  for (let i = 0; i < 1170; i++) {
+    update(p, {}, dt)
+    const dx = p.x - Math.sin(p.yaw) * boardLength * 0.485 - r.swimmer.x
+    const dz = p.z + Math.cos(p.yaw) * boardLength * 0.485 - r.swimmer.z
+    assert.ok(Math.hypot(dx, dz) <= leashLength)
+    if (i === 180) {
+      assert.ok(p.z > r.z + 3.5)
+      assert.ok(r.gap > 3)
+    }
+  }
+  assert.equal(r.phase, 'retrieve')
+  assert.ok(p.z > r.z + r.dz + 0.5)
+  assert.ok(r.swimmer.z > r.z + 0.5)
+})
+
+test('swimming moves the rider, pulling moves the hull, then climbing takes nearly two seconds', () => {
+  const p = wipeout(outside)
+  for (let i = 0; i < 210; i++) update(p, {}, dt)
+  const r = p.recovery
+  const z = p.z,
+    swimmerZ = r.swimmer.z
+  for (let i = 0; i < 45; i++) update(p, { up: true }, dt)
+  assert.ok(r.swimmer.z > swimmerZ + 0.4)
+  assert.equal(p.z, z)
+  const stopped = r.swimmer.z
+  for (let i = 0; i < 360 && r.phase === 'retrieve'; i++) update(p, { back: true }, dt)
+  assert.equal(r.phase, 'climb')
+  assert.ok(Math.abs(r.swimmer.z - stopped) < 0.001)
+  assert.ok(z - p.z > 2)
+  assert.ok(r.gap < 0.1)
+  const reached = p.t
+  for (let i = 0; i < 270 && p.recovery; i++) update(p, {}, dt)
+  assert.ok(p.t - reached > 1.8 && p.t - reached < 2)
+  assert.equal(p.recovery, null)
+  assert.equal(p.mode, 'paddle')
 })

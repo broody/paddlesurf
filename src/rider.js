@@ -1,4 +1,5 @@
 import { launchPose, recoveryPose } from './boarding.js'
+import { leash } from './leash.js'
 import { solveKnee, stancePose } from './stance.js'
 import { surfBoard, boardOffset } from './board.js'
 import * as T from 'three'
@@ -10,6 +11,7 @@ import {
   clamp,
   smooth,
   sand,
+  surface,
   rideWeight,
   breakingWaveAt,
   gravity,
@@ -418,6 +420,7 @@ export function rider(scene) {
     }
   })
   const rearShin = limbs[1].shin
+  const drawLeash = leash(scene, board, rearShin)
   rings(
     rearShin,
     [
@@ -465,6 +468,8 @@ export function rider(scene) {
     root.rotation.copy(afloat.rotation)
     const launch = w < 1 ? launchPose(p, afloat.height - root.position.y) : null
     const recovery = p.recovery ? recoveryPose(p, stance) : null
+    const r = p.recovery
+    const floating = r ? smooth(0.45, 0.96, r.clock) * (1 - smooth(1.02, 1.48, r.clock)) : 0
     const stride = launch?.stride ?? 0
     const mounted = launch?.stand ?? 1
     board.position.set(0, boardOffset, 0)
@@ -481,6 +486,19 @@ export function rider(scene) {
       board.rotation.set(recovery.boardPitch, 0, recovery.boardRoll, 'YXZ')
       body.position.copy(recovery.hip)
       body.rotation.set(recovery.pitch, 0, recovery.roll)
+      if (floating) {
+        // Float at the swimmer's own waterline, independent of the crest
+        // under the board. Face the rail while treading water or swimming.
+        const { x, z } = r.swimmer
+        const height = surface(x, z, p.t, p.bigDay) - 0.29 + 0.035 * sin(4 * p.t) + 0.11 * r.swim
+        const inverse = root.quaternion.clone().invert()
+        body.position.lerp(V(x, height, z).sub(root.position).applyQuaternion(inverse), floating)
+        const facing = Math.atan2(x - p.x, z - p.z)
+        body.quaternion.slerp(
+          inverse.multiply(new T.Quaternion().setFromAxisAngle(Y, facing)),
+          floating,
+        )
+      }
     }
     pelvis.rotation.y = stance.yaw * mounted * (1 - (recovery?.tuck ?? 0))
     const balance = clamp(afloat.rotation.x, -0.74, 0.74)
@@ -505,6 +523,9 @@ export function rider(scene) {
       chest.rotation.x = mix(chest.rotation.x, recovery.hinge, blend)
       chest.rotation.y = mix(chest.rotation.y, -recovery.reach, blend)
       chest.rotation.z = mix(chest.rotation.z, recovery.reach, blend)
+      chest.rotation.x = mix(chest.rotation.x, -0.29 - 0.62 * r.swim, floating)
+      chest.rotation.y = mix(chest.rotation.y, 0.21 * sin(r.stroke) * (r.swim + r.pull), floating)
+      chest.rotation.z *= 1 - floating
     }
     // Look down the line ahead of the shoulders, even through the crouch.
     neck.rotation.set(
@@ -513,6 +534,7 @@ export function rider(scene) {
       0.1 * p.lean,
       'YXZ',
     )
+    neck.rotation.y *= 1 - floating
 
     // Carry the entire brace with the shoulders, preserving the shaft length
     // and both grips. During a paddle stroke the blade stays in board space.
@@ -549,14 +571,20 @@ export function rider(scene) {
     paddleOrigin.addScaledVector(Y.clone().applyQuaternion(stick.quaternion), handDistance)
     stick.position.copy(paddleOrigin).lerp(relative(pose.grip), plant)
     if (recovery) {
-      // The paddle doubles as a brace across the deck. Both hands stay
-      // on the shaft while the rider presses up and regrips it.
+      // Leave the paddle across the deck until the rider can use it to brace.
       const across = new T.Quaternion().setFromUnitVectors(Y, V(-side, 0, 0))
+      const inverse = body.quaternion.clone().invert()
+      across.premultiply(board.quaternion).premultiply(inverse)
       const grip = local(
         board,
-        V((-side * shaftGrip) / 2 + recovery.reach * 0.91, 0.101, -0.43 + 0.33 * recovery.reach),
+        V(
+          -side * mix(shaftGrip / 2, paddleLength / 2, floating) +
+            recovery.reach * 0.91 * (1 - floating),
+          0.101,
+          -0.43 + 0.33 * recovery.reach,
+        ),
       )
-      grip.sub(body.position).applyQuaternion(body.quaternion.clone().invert())
+      grip.sub(body.position).applyQuaternion(inverse)
       stick.position.lerp(grip, recovery.brace)
       stick.quaternion.slerp(across, recovery.brace)
     }
@@ -579,7 +607,12 @@ export function rider(scene) {
       }
       if (recovery) {
         const move = recovery.feet[index]
-        ankle.lerp(move.ankle.clone().sub(body.position), recovery.tuck)
+        ankle.lerp(move.ankle.clone().sub(recovery.hip), recovery.tuck)
+        const kick = sin(2 * r.stroke) * s
+        ankle.lerp(
+          V(0.14 * s, -0.67 + 0.4 * r.swim + 0.084 * kick, 0.24 + 0.48 * r.swim + 0.11 * kick),
+          floating,
+        )
         toeAngle = mix(foot.yaw, 0, recovery.tuck * (1 - move.step))
         footPitch = mix(footPitch, move.pitch, recovery.tuck)
       }
@@ -604,7 +637,17 @@ export function rider(scene) {
           hand.lerp(V(-0.385, 0.062, -0.36), 1 - plant).lerp(handle, holding)
         } else hand.copy(local(stick, V(0, -handDistance, 0)))
       }
-      if (recovery) hand.copy(local(stick, V(0, -target.lower * shaftGrip, 0)))
+      if (recovery) {
+        hand.copy(local(stick, V(0, -target.lower * shaftGrip, 0)))
+        if (floating) {
+          const reach = s * cos(r.stroke)
+          const lift = s * sin(r.stroke)
+          const arm = V(s * (0.25 + 0.1 * reach), -0.35, -0.24 + 0.13 * lift)
+          arm.lerp(V(0.11 * s, -0.16 + 0.24 * lift, -0.16 - 0.44 * reach), r.swim)
+          arm.lerp(V(-0.15 * s, -0.08 + 0.1 * lift, -0.34 - 0.21 * reach), r.pull)
+          hand.lerp(arm.add(shoulder), floating)
+        }
+      }
       const elbow = solveElbow(shoulder, hand, s, mix(1, target.lower, w), holding, brace)
       l.hand.quaternion.copy(stick.quaternion)
       l.hand.rotateZ((s * (1 - target.lower) * w * PI) / 2)
@@ -614,5 +657,6 @@ export function rider(scene) {
       l.elbow.position.copy(elbow)
       l.hand.position.copy(hand)
     }
+    drawLeash(p, floating, limbs[1].hand)
   }
 }

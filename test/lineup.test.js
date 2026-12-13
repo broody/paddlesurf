@@ -163,8 +163,8 @@ test('a glancing bump slows the player, a fast collision throws both riders, the
     assert.equal(a.mode, 'fall')
     assert.equal(p.mode, 'fall')
     assert.match(p.notice, /collision/)
-    for (let i = 0; i < 320; i++) {
-      update(p, {}, dt)
+    for (let i = 0; i < 900 && p.recovery; i++) {
+      update(p, { back: i > 0 }, dt)
       updateLineup(group, p, dt)
     }
     assert.equal(p.mode, 'paddle')

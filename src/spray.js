@@ -35,8 +35,20 @@ export function spray(scene) {
   spray.renderOrder = 2
   scene.add(spray)
   return (p) => {
-    const { blade, contact } = p.paddle
-    spray.visible = p.mode === 'paddle' && contact > 0
+    let { blade, contact } = p.paddle
+    const r = p.recovery
+    if (r?.phase === 'retrieve') {
+      const { x, z } = r.swimmer
+      const yaw = Math.atan2(p.x - x, z - p.z)
+      const side = Math.sign(cos(r.stroke))
+      const across = side * (0.34 - 0.21 * r.pull)
+      blade = {
+        x: x + across * cos(yaw) + 0.55 * sin(yaw),
+        z: z + across * sin(yaw) - 0.55 * cos(yaw),
+      }
+      contact = (r.swim + 0.42 * r.pull) * cos(r.stroke) ** 4
+    }
+    spray.visible = contact > 0.01
     if (spray.visible) {
       const level = surface(blade.x, blade.z, p.t, p.bigDay)
       for (let i = 0; i < drops.count; i++) {
@@ -56,7 +68,8 @@ export function spray(scene) {
     const age = p.recovery ? p.t - p.down : 0
     const launch = p.mode === 'paddle' && p.wet < 1
     const impact = age >= remount.impact && age < remount.impact + 0.79
-    const pull = age >= 1.21 && age < 1.72
+    const climb = p.recovery?.clock ?? 0
+    const pull = climb >= 1.21 && climb < 1.72
     const strength = clamp(p.v / 7)
     droplets.visible = launch || impact || pull || (p.wet === 1 && strength > 0.15)
     if (!droplets.visible) return
@@ -70,7 +83,7 @@ export function spray(scene) {
       const amount = strength * (1 - p.lean * side * 0.75)
       let life, across, along, peak
       if (impact || pull) {
-        life = (impact ? (age - remount.impact) / 0.67 : (age - 1.21) / 0.43) - u * 0.17
+        life = (impact ? (age - remount.impact) / 0.67 : (climb - 1.21) / 0.43) - u * 0.17
         const reach = (impact ? 1.21 : 0.47) * life
         across = (impact ? 0.89 : 0.46) + sin(w * 6.28) * reach
         along =
@@ -98,8 +111,8 @@ export function spray(scene) {
         points.setXYZ(i, 0, -20, 0)
         continue
       }
-      const x = p.x + across * cz - along * sx,
-        z = p.z + across * sx + along * cz
+      const x = (impact ? p.recovery.x : p.x) + across * cz - along * sx,
+        z = (impact ? p.recovery.z : p.z) + across * sx + along * cz
       const height = peak * 4 * life * (1 - life) * v
       points.setXYZ(i, x, surface(x, z, p.t, p.bigDay) + height - 0.018, z)
     }

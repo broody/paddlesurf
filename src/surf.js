@@ -18,7 +18,8 @@ export const period = 10,
   speed = 5.1,
   spacing = period * speed
 export const launchDuration = 0.74
-export const remount = { impact: 0.38, kneeling: 1.88, ready: 2.88 }
+export const remount = { impact: 0.38, reach: 1.02, kneeling: 1.88, ready: 2.88 }
+export const leashLength = 3.05
 export const crest = (x, t, i) => speed * t - spacing * i + bend(x) - 20
 export const nextWave = (x, z, t) => Math.ceil((speed * t + bend(x) - 20 - z) / spacing)
 export const eta = (p, i = nextWave(p.x, p.z, p.t)) => (p.z - crest(p.x, p.t, i)) / speed
@@ -180,8 +181,24 @@ export function rideWeight(p) {
 }
 function endRide(p, fall = false, reason = '') {
   p.best = max(p.best, p.ride)
-  if (fall)
+  if (fall) {
+    const i = nextWave(p.x, p.z, p.t - period / 2)
+    const wave = faceHeight(p.x, p.z, i, p.bigDay)
+    const push = clamp(wave / bigFaces.outside) * (1 - smooth(6, 13, abs(eta(p, i) * speed)))
+    const side = cos(p.yaw) >= 0 ? 1 : -1
     p.recovery = {
+      clock: 0,
+      phase: 'impact',
+      x: p.x,
+      z: p.z,
+      swimmer: { x: p.x + 0.94 * side, z: p.z },
+      looseYaw: side > 0 ? -0.5 - 1.27 * push : PI - 0.34,
+      dx: -side * (0.68 + push * 0.5) + sin(p.yaw) * min(0.42, p.v * 0.08),
+      dz: 0.62 + 3.76 * push,
+      gap: 0,
+      swim: 0,
+      pull: 0,
+      stroke: 0,
       yaw: p.yaw,
       lean: p.lean,
       weight: rideWeight(p),
@@ -192,6 +209,7 @@ function endRide(p, fall = false, reason = '') {
         (p.balance > 0 && reason === 'Lost balance'),
       backward: p.balance < 0 && reason === 'Lost balance',
     }
+  }
   const paddleFall = fall && p.mode === 'paddle'
   if (paddleFall) p.ride = 0
   p.tipping = 0
@@ -268,7 +286,7 @@ export function incomingSwell(p) {
   const d = p.z - crest(p.x, p.t, i)
   const closing = speed + p.v * heading
   if (d > 5.4 + 1.5 * closing) return null
-  const travel = p.v * d / closing
+  const travel = (p.v * d) / closing
   const size = faceHeight(p.x + sin(p.yaw) * travel, p.z - heading * travel, i, p.bigDay)
   if (size < 1.35) return null
   const tail = 0.17 + 0.13 * smooth(1.35, 4.5, size)
@@ -337,28 +355,94 @@ export function takeoff(p) {
   return { i, error, aligned, active, ready, late, window, size, steepFace }
 }
 
+// Reserve some cord for the submerged leg and the vertical drop.
+function towSwimmer(p) {
+  const swimmer = p.recovery.swimmer
+  const dx = p.x - sin(p.yaw) * boardLength * 0.485 - swimmer.x
+  const dz = p.z + cos(p.yaw) * boardLength * 0.485 - swimmer.z
+  const tow = max(0, 1 - (leashLength - 0.55) / hypot(dx, dz))
+  swimmer.x += dx * tow
+  swimmer.z += dz * tow
+}
+
+// Keep p.x and p.z on the hull. Only the rider leaves it.
+// Pause the climb animation at the surface until the rail is within reach.
+function recover(p, k, dt) {
+  const r = p.recovery
+  const age = p.t - p.down
+  const swimmer = r.swimmer
+  p.lean = r.lean * (1 - smooth(0, 0.48, age))
+  p.turn = 0
+  if (r.phase === 'impact') {
+    r.clock = min(age, remount.reach)
+    const drift = smooth(0.42, 1.65, age)
+    p.yaw = r.yaw + angle(r.looseYaw - r.yaw) * smooth(0.54, 1.63, age)
+    p.x = r.x + r.dx * drift
+    p.z = r.z + r.dz * drift
+    keepAfloat(p)
+    towSwimmer(p)
+    if (age < 1.65) return
+    r.phase = 'retrieve'
+  }
+  const active = r.phase === 'retrieve' && !p.trimLocked
+  const swim = active && k.up
+  const pull = active && !swim && k.back
+  r.swim = mix(r.swim, swim ? 1 : 0, 1 - exp(-10 * dt))
+  r.pull = mix(r.pull, pull ? 1 : 0, 1 - exp(-10 * dt))
+  r.stroke += dt * (swim || pull ? 6.4 : 1.85)
+  if (r.phase === 'retrieve') {
+    // Another crest can pick up the loose board if the rider waits.
+    const surge = smooth(0.65, 3.3, surface(p.x, p.z, p.t, p.bigDay)) * smooth(3, 5, age)
+    if (surge) {
+      p.z += dt * surge * 1.65
+      keepAfloat(p)
+      towSwimmer(p)
+    }
+    // Aim for the side of the pad, not the plug at the end of the board.
+    const dx = p.x + 0.85 * cos(p.yaw) - swimmer.x
+    const dz = p.z + 0.85 * sin(p.yaw) - swimmer.z
+    r.gap = hypot(dx, dz)
+    if (!swim && !pull) return
+    const effort = swim ? 1.2 : 1.53 * (1 - 0.48 * cos(2 * r.stroke))
+    const f = min(1, (dt * effort) / max(0.001, r.gap))
+    if (pull) {
+      const x = p.x,
+        z = p.z
+      p.x -= dx * f
+      p.z -= dz * f
+      keepAfloat(p)
+      // If the hull hits the shore or rock, pull the rider in instead.
+      swimmer.x += p.x - x + dx * f
+      swimmer.z += p.z - z + dz * f
+    } else {
+      swimmer.x += dx * f
+      swimmer.z += dz * f
+    }
+    if (r.gap > 0.09) return
+    r.phase = 'climb'
+  }
+  r.clock += dt
+  p.yaw = r.looseYaw * (1 - smooth(1.43, remount.ready, r.clock))
+  p.trimLocked = !!(k.up || k.back)
+  if (r.clock >= remount.kneeling) {
+    p.mode = 'paddle'
+    p.pearl = false
+    advancePaddle(p, k, dt)
+  }
+  if (r.clock >= remount.ready) {
+    p.yaw = 0
+    p.recovery = null
+    p.until = 0
+  }
+}
+
 function moveBoard(p, k, dt) {
   p.t += dt
   const steer = Number(!!k.right) - Number(!!k.left)
   const walking = p.mode === 'walk',
     riding = p.mode === 'ride'
   if (!k.up && !k.back) p.trimLocked = false
-  if (p.recovery) {
-    const age = p.t - p.down
-    // Let the loose board swing around while the rider is in the water.
-    p.yaw = age >= 1.52 ? 0 : p.recovery.yaw * (1 - smooth(0.52, 1.52, age))
-    p.lean = p.recovery.lean * (1 - smooth(0, 0.48, age))
-    p.turn = 0
-    if (age >= remount.kneeling) {
-      p.mode = 'paddle'
-      p.pearl = false
-    }
-    if (age < remount.ready) {
-      if (p.mode === 'paddle') advancePaddle(p, k, dt)
-      return
-    }
-    p.recovery = null
-  }
+  if (p.recovery) return recover(p, k, dt)
   if (!walking && breakingWaveAt(p.x, p.z, p.t, p.bigDay)?.impact) {
     endRide(p, true)
     return
@@ -505,7 +589,25 @@ function moveBoard(p, k, dt) {
     p.z += dt * min(0.12 + h * 0.58, max(0.12, speed - 0.55 - forward * p.v))
   }
 
-  // Keep the board clear of the exposed rock, including during a carve.
+  const beach = nearestBeach(p.x)
+  if (walking) {
+    p.x = clamp(p.x, beach.x - 13, beach.x + 7)
+    p.z = min(p.z, max(beach.z + 8, shore(p.x) + 6))
+    return
+  }
+  const touching = keepAfloat(p)
+  const landing = p.x >= beach.x - 13 && p.x <= beach.x + 7
+  if (touching && landing && forward > 0.4 && !p.recovery) {
+    p.mode = 'walk'
+    p.beach = beach
+    p.pivot = false
+    p.wet = 0
+    p.z = shore(p.x) - 1.24
+    p.v = 1.5
+  }
+}
+
+function keepAfloat(p) {
   const dx = p.x - rock.x,
     dz = p.z - rock.z
   const r = hypot(dx / 3.25, dz / 2.35)
@@ -515,21 +617,8 @@ function moveBoard(p, k, dt) {
     p.z = rock.z + (r ? dz / r : 2.35)
     p.v = 0
   }
-  const beach = nearestBeach(p.x)
-  p.x = clamp(p.x, walking ? beach.x - 13 : bounds.south, walking ? beach.x + 7 : bounds.north)
-  if (walking) {
-    p.z = min(p.z, max(beach.z + 8, shore(p.x) + 6))
-    return
-  }
+  p.x = clamp(p.x, bounds.south, bounds.north)
   const touching = slideAlongShore(p)
   p.z = clamp(p.z, bounds.west, shore(p.x) - boardLength / 2)
-  const landing = p.x >= beach.x - 13 && p.x <= beach.x + 7
-  if (touching && landing && forward > 0.4) {
-    p.mode = 'walk'
-    p.beach = beach
-    p.pivot = false
-    p.wet = 0
-    p.z = shore(p.x) - 1.24
-    p.v = 1.5
-  }
+  return touching
 }

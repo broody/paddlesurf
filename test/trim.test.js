@@ -1,4 +1,4 @@
-import { approach } from './inputs.js'
+import { approach, retrieve } from './inputs.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { start, update, boardPose, rideWeight, pivot, angle } from '../src/surf.js'
@@ -73,7 +73,7 @@ test('too much nose weight pearls and remounts, while tail braking exits upright
     assert.ok(nose.pearl)
     assert.match(nose.notice, /Pearled/)
     assert.equal(nose.trim, 0)
-    advance(nose, 2)
+    retrieve(nose)
     assert.equal(nose.mode, 'paddle')
     assert.equal(nose.pearl, false)
     const tail = catchWave(spot)
