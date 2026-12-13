@@ -602,6 +602,10 @@ dialog button {
   #touch button {
     padding: 0 12px;
   }
+  #touch #barrel[aria-pressed='true'] {
+    background: #7bffdb;
+    color: #042939;
+  }
   #touch [data-key='left'],
   #touch [data-key='right'] {
     font-size: 28px;
@@ -627,6 +631,12 @@ dialog button {
   }
 }
 @media (pointer: coarse) and (max-width: 680px) {
+  #touch:has(#barrel:not([hidden])) button {
+    min-width: 0;
+    flex: 1;
+    max-width: 76px;
+    padding: 0 2px;
+  }
   #touch.paddling {
     display: grid;
     grid-template-columns: 1.3fr 1fr 1fr 1fr 1.3fr;

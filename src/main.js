@@ -77,6 +77,13 @@ let p = start(),
   drag = null
 const menu = $('#menu')
 const coarse = matchMedia('(pointer:coarse)')
+const barrelButton = $('#barrel')
+let barrelView = false
+function setBarrelView(enabled) {
+  barrelView = enabled
+  barrelButton.setAttribute('aria-pressed', String(enabled))
+}
+barrelButton.onclick = () => setBarrelView(!barrelView)
 const gauges = $('#gauges')
 const gaugeKey = 'puaena.riderGauges'
 try {
@@ -233,6 +240,13 @@ window.addEventListener('keydown', (e) => {
   if (menu.open) return
   if (e.code === 'KeyB' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) gauges.click()
   if (keys[e.code] || e.code === 'Space') startAudio()
+  if (keys[e.code] === 'look') {
+    if (e.repeat) return
+    if (p.mode === 'ride') {
+      setBarrelView(!barrelView)
+      return
+    }
+  }
   if (e.code === 'Space') {
     e.preventDefault()
     if (!e.repeat) pivot(p)
@@ -318,7 +332,7 @@ function hud(wave, swell, guide, deckHeight, heading) {
     // paddle strokes do not shake the gauge. Leave room for a broadside board.
     anchor.set(p.x, deckHeight + 0.9, p.z).project(camera)
     const broadside = Math.abs(sin(heading - p.yaw))
-    const offset = innerHeight * (0.17 + 0.1 * broadside)
+    const offset = innerHeight * (barrelView ? 0.33 : 0.17 + 0.1 * broadside)
     const x = ((1 + anchor.x) * innerWidth) / 2 + offset
     const y = ((1 - anchor.y) * innerHeight) / 2
     balance.style.setProperty('--x', Math.round(x) + 'px')
@@ -385,8 +399,11 @@ function hud(wave, swell, guide, deckHeight, heading) {
   else if (ride && section?.curl > 0.32 && angle(p.yaw - PI) < 0.65)
     hint = key('D') + ' Carve right toward the shoulder'
   else if (ride && section?.curl > 0.32 && k.right) hint = 'Release to hold your line'
-  else if (ride) hint = key('A') + key('D') + ' Carve  ·  ' + Math.round(p.ride) + ' m'
-  else if (p.pivot) hint = 'Turning…'
+  else if (ride) {
+    hint = key('A') + key('D') + ' Carve  ·  ' + Math.round(p.ride) + ' m'
+    if (!coarse.matches && $('#coach').checked)
+      hint += '  ·  ' + key('Shift') + (barrelView ? ' Auto view' : ' Barrel view')
+  } else if (p.pivot) hint = 'Turning…'
   else if (distance(p, rock) < 21 && cos(p.yaw) > 0 && p.z > rock.z)
     hint = 'Exposed rock  ·  ' + Math.round(distance(p, rock)) + ' m'
   else if (distance(p, outside) < 18 && away)
@@ -446,6 +463,7 @@ function hud(wave, swell, guide, deckHeight, heading) {
       .replace('Look back', 'Drag to look')
     const paddling = p.mode === 'paddle' && !p.recovery
     $('#turn').hidden = !paddling
+    barrelButton.hidden = !ride
     $('#touch').classList.toggle('paddling', paddling)
     for (const button of document.querySelectorAll('#touch [data-key]')) {
       const action = button.dataset.key
@@ -492,7 +510,11 @@ function draw(dt) {
     orbit *= 1 - follow
     pitch *= 1 - follow
   }
-  const heading = followCamera(camera, p, afloat.height, wave, dt, orbit, pitch, k.look)
+  // A held look-back key cannot select a ride view or carry into a wipeout.
+  if (p.mode === 'ride') k.look = false
+  else if (barrelView) setBarrelView(false)
+  const alternate = p.mode === 'ride' ? barrelView : k.look
+  const heading = followCamera(camera, p, afloat.height, wave, dt, orbit, pitch, alternate)
   player(p, afloat, guide, gauges.checked ? null : camera)
   sun.position.set(p.x - 21, 26, p.z - 14)
   sun.target.position.set(p.x, 0, p.z)

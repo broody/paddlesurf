@@ -19,13 +19,17 @@ export function createFollowCamera(p) {
   let bearing = p.yaw + (p.wet ? 0 : 0.275)
   let eyeY = p.wet ? surface(p.x, p.z, p.t, p.bigDay) + 3.08 : 2.61
   let rideBlend = 0
+  let barrelBlend = 0
   let sideView = 0
   let pan = 0
-  return (camera, p, deck, wave, dt, orbit = 0, pitch = 0, look = false) => {
+  return (camera, p, deck, wave, dt, orbit = 0, pitch = 0, alternate = false) => {
     const depth = seaDistance(p.x, p.z)
     const boarding = (1 - smooth(0.16, 1, p.wet)) * smooth(-3.2, 0.5, depth)
     const intro = 0.275 * smooth(0.3, 6, -depth) * (1 - p.wet) + 0.62 * boarding
     const riding = p.mode === 'ride'
+    const look = !riding && alternate
+    const barrel = riding && alternate
+    barrelBlend = mix(barrelBlend, Number(barrel), 1 - Math.exp(-9 * dt))
     const follow = 1 - Math.exp(-dt * 5)
     const offshore = Math.max(outerEnergy(p.x, p.z), p.bigDay ? pointEnergy(p.x, p.z) * 0.84 : 0)
     // Move around the shoulder before the approaching crest obscures the takeoff.
@@ -51,7 +55,12 @@ export function createFollowCamera(p) {
       : chase + shoulder * angle(shoulderView - chase)
     const portrait = clamp((0.94 - camera.aspect) * 2)
     let lead = 0
-    if (riding) {
+    if (barrel) {
+      // The open end is toward -X. Stay there through turns and look
+      // along the hollow from just above the water.
+      view = 1.48 + 0.14 * tube
+      lead = 0.055 * (1 - portrait)
+    } else if (riding) {
       // The wave travels toward +Z. Stay shoreward and arc across the front
       // of the board on a cutback. Ignore small changes in the takeoff angle.
       const across = sin(p.yaw)
@@ -70,8 +79,12 @@ export function createFollowCamera(p) {
     }
     const manual = look || Math.abs(orbit) > 0.01
     pan = mix(pan, manual ? 0 : lead, follow)
-    const delta = angle(view + orbit + (look ? PI : 0) - bearing) * follow
-    const limit = 2.6 * dt
+    // A deliberate camera switch must finish before the lip lands.
+    const switching = riding && (barrel || barrelBlend > 0.01)
+    const delta =
+      angle(view + orbit + (look ? PI : 0) - bearing) *
+      (switching ? 1 - Math.exp(-10 * dt) : follow)
+    const limit = (switching ? 6.5 : 2.6) * dt
     bearing += (riding || rideBlend > 0.003) && !manual ? clamp(delta, -limit, limit) : delta
     const heading = bearing + pan
     const radius =
@@ -80,6 +93,7 @@ export function createFollowCamera(p) {
       portrait * floating * 3.2 +
       sideView * 1.25 +
       tube * 0.85 -
+      barrelBlend * (1.45 + 0.32 * tube) -
       0.82 * boarding -
       1.15 * climbing * smooth(0.55, 1.35, recoveryAge)
     const focusX = floating ? mix(p.x, p.recovery.swimmer.x, 0.48 * floating) : p.x
@@ -87,9 +101,13 @@ export function createFollowCamera(p) {
     const cx = focusX - sin(bearing) * radius,
       cz = focusZ + cos(bearing) * radius
     const targetHeight = mix(sand(p.x, p.z), deck - 0.102, p.wet)
-    const targetEye = targetHeight + 2.17 + 0.91 * p.wet - sideView * 1.22 + 0.67 * floating
+    const targetEye =
+      targetHeight + 2.17 + 0.91 * p.wet - sideView * 1.22 + 0.67 * floating - 0.8 * barrelBlend
     eyeY = mix(eyeY, targetEye, 1 - Math.exp(-dt * 4))
-    let lift = Math.max(0, 1.6 + surface(cx, cz, p.t, p.bigDay) - eyeY - pitch * radius)
+    let lift = Math.max(
+      0,
+      1.6 - 0.8 * barrelBlend + surface(cx, cz, p.t, p.bigDay) - eyeY - pitch * radius,
+    )
     // Keep the crest between the chase camera and the deck out of the sightline.
     const sightline = p.recovery
       ? smooth(0.42, 0.92, p.t - p.down)
@@ -112,6 +130,7 @@ export function createFollowCamera(p) {
         pitch -
         0.031 * portrait +
         0.13 * sideView +
+        (0.055 - 0.04 * tube) * barrelBlend +
         0.06 * tube -
         Math.atan2(lift + 0.86 * sightline * (eyeY - targetEye), radius) *
           Math.max(offshore, rideBlend),
