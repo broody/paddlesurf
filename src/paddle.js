@@ -5,6 +5,10 @@ const { smoothstep, lerp } = MathUtils
 export const paddleLength = 1.92
 export const shaftGrip = 0.595
 export const fullPull = 0.205
+// A deep catch, exit and change of hands takes about one second.
+const beatMin = 0.78,
+  beatMax = 1.16
+export const rhythmBonus = (a) => Math.max(0, a.rhythm - 1) * 0.06
 
 // Board-local metres. Negative Z is toward the nose. Each pose specifies the
 // T-grip, blade X/Z and the torso pitch and twist. Blade depth follows from
@@ -165,10 +169,31 @@ export function newPaddle() {
     depth: 0,
     blade: null,
     work: 0,
+    rhythm: 0,
+    beat: -Infinity,
+    beatSide: 0,
     lastFull: -Infinity,
     lastPull: -Infinity,
   }
 }
+// Score the submerged work once, even if the player holds at the hip.
+// The bonus affects propulsion only, never the work needed for a full pull.
+export function recordPull(p, force, dt) {
+  const a = p.paddle
+  if (p.power <= 0.03) return
+  a.lastPull = p.t
+  const previous = a.work
+  a.work += dt * force * smoothstep(a.depth, 0.04, 0.28)
+  if (a.work < fullPull) return
+  a.lastFull = p.t
+  if (!a.front || previous >= fullPull) return
+  const interval = p.t - a.beat
+  const onBeat = a.side !== a.beatSide && interval >= beatMin && interval <= beatMax
+  a.rhythm = onBeat ? Math.min(3, a.rhythm + 1) : 1
+  a.beat = p.t
+  a.beatSide = a.side
+}
+
 export function strokeCue(p) {
   const a = p.paddle
   if (p.pivot) return 'Turning'
@@ -193,6 +218,7 @@ const paddleKeys = ['frontLeft', 'frontRight', 'left', 'right']
 // blade is coming out. Releasing during the reach cancels that plant.
 export function advancePaddle(p, keys, dt) {
   const a = p.paddle
+  if (p.pivot || p.t - a.beat > beatMax) a.rhythm = 0
   let key = a.previous && keys[a.previous] ? a.previous : null
   let held = 0
   for (let i = 0; i < paddleKeys.length; i++) {
@@ -206,6 +232,7 @@ export function advancePaddle(p, keys, dt) {
   a.previous = key
   if (p.wet < 1 || p.recovery) return
   if (a.exit || (a.phase && a.key !== key)) {
+    if (a.work < fullPull) a.rhythm = 0
     a.exit += dt / 0.18
     if (a.exit < 1) return
     a.idle = 0
@@ -227,6 +254,7 @@ export function advancePaddle(p, keys, dt) {
       return
     }
     const [side, front] = strokes[a.queued]
+    if (!front || side === a.beatSide) a.rhythm = 0
     if (a.side !== side) {
       a.swap = swapStep
       return

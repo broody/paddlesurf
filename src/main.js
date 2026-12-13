@@ -7,7 +7,7 @@ import { ocean } from './ocean.js'
 import { wakeMap } from './wakes.js'
 import { waterAudio } from './water-audio.js'
 import { spray } from './spray.js'
-import { strokeCue, fullPull } from './paddle.js'
+import { strokeCue, fullPull, rhythmBonus } from './paddle.js'
 import { rider } from './rider.js'
 import { createLineup, updateLineup } from './lineup.js'
 import { surferView } from './surfers.js'
@@ -314,6 +314,19 @@ function hud() {
     const a = p.paddle
     const pull = $('#pull')
     pull.hidden = ride
+    const rhythm = $('#rhythm')
+    rhythm.hidden = ride || !!p.pivot
+    if (!rhythm.hidden) {
+      const bonus = Math.round(rhythmBonus(a) * 100)
+      const left = a.beatSide > 0
+      const side = coarse.matches ? (left ? 'L' : 'R') : left ? 'Q' : 'E'
+      const next = a.rhythm ? 'Next ' + side : ''
+      const drive = bonus ? '+' + bonus + '%' : ''
+      if (rhythm.lastElementChild.textContent !== next) rhythm.lastElementChild.textContent = next
+      const label = rhythm.querySelector('b')
+      if (label.textContent !== drive) label.textContent = drive
+      rhythm.querySelectorAll('i').forEach((pip, i) => pip.classList.toggle('lit', i < a.rhythm))
+    }
     if (!ride) {
       const status = strokeCue(p)
       const work = a.swap ? 0 : a.work
@@ -369,13 +382,14 @@ function hud() {
   else if (lineupDistance <= 14 && p.z <= -59 && away) hint = key('Space') + ' Turn toward shore'
   else if (away) hint = pulls + ' Paddle to the lineup  ·  ' + lineupDistance + ' m'
   else if (dist < 20) hint = key('Space') + ' Turn out to sea'
-  else if (!wave.aligned)
+  else if (!wave.aligned && !wave.canPowerThrough)
     hint =
       wave.error > 0 ? key('D') + ' Sweep right to line up' : key('A') + ' Sweep left to line up'
   else if (p.z < outside.z - 23) hint = pulls + ' Paddle in toward the reef'
   else if (wave.steepFace)
     hint = p.trim > -0.32 ? key('S') + ' Step back and pull' : pulls + ' Deep pull for the drop'
   else if (wave.late) hint = 'Wait for the next swell'
+  else if (!wave.aligned && sec < 3.2) hint = pulls + ' Build speed for an angled takeoff'
   else if (
     sec >= 2.65 &&
     outerEnergy(p.x, p.z) > 0.65 &&

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { hmh, outside, rock, shoreline, coastOrigin } from './bay.js'
-import { bigFaces } from './surf.js'
+import { bigFaces, speed, spacing, waveOrigin } from './surf.js'
 import { barrels } from './barrels.js'
 import { wakeWidth } from './wakes.js'
 
@@ -170,8 +170,9 @@ export function ocean(scene, wakes) {
       vec2 p=position.xz+floor(board.xy*2.)*.5;
       float x=p.x,z=p.y,dist=shore(x)-z,t=time;
       float b=.103*x+1.35*sin(.095*x);
-      float i=floor((5.1*t+b-20.-z)/51.+.5);
-      float d=z-(5.1*t-51.*i+b-20.);
+      float swellPhase=${speed.toFixed(3)}*t+b+(${waveOrigin.toFixed(3)})-z;
+      float i=floor(swellPhase/${spacing.toFixed(3)}+.5);
+      float d=${spacing.toFixed(3)}*i-swellPhase;
       vec2 crest=vec2(x,z-d);
       vec2 offset=crest-reefCenter;
       float outer=(1.-smoothstep(49.,102.,abs(offset.x)))*smoothstep(11.,60.,118.-offset.y)*(1.-smoothstep(0.,65.,-offset.y-14.));
@@ -204,7 +205,7 @@ export function ocean(scene, wakes) {
       float br=max(inside*(1.-smoothstep(126.,155.,dist)),(1.-smoothstep(42.,66.,dist+4.*sin(.23*x+i))))*smoothstep(2.,11.,dist);
       float slope=(shore(x+4.)-shore(x-4.))/8.;
       world=vec3(x,y*(1.-smoothstep(90.,345.,length(position.xz))),z);
-      wave=vec4(mix(dist/sqrt(1.+slope*slope),dist,smoothstep(8.,65.,dist)),z-5.1*t-b+20.,br,h);
+      wave=vec4(mix(dist/sqrt(1.+slope*slope),dist,smoothstep(8.,65.,dist)),-swellPhase,br,h);
       gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
     }`,
       fragmentShader:
@@ -240,7 +241,8 @@ export function ocean(scene, wakes) {
       // Keep swash on the beach. A passing trough shouldn't expose a strip
       // of sand out in the navigable water.
       float depth=wave.x+clamp(world.y*13.5,-.85,.85);
-      float d=mod(wave.y+25.5,51.)-25.5,br=wave.z;
+      const float spacing=${spacing.toFixed(3)};
+      float d=mod(wave.y+spacing*.5,spacing)-spacing*.5,br=wave.z;
       float shelf=fbm(p*.14);
       float deep=smoothstep(1.,92.,wave.x+(shelf-.5)*16.);
       mat2 turn=mat2(.8,.6,-.6,.8);

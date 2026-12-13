@@ -1,7 +1,7 @@
 import { bounds, launch, nearestBeach, rock, hmh, outside, shore, beachFactor } from './bay.js'
 import { Euler, Quaternion, Vector3 } from 'three'
 import { boardLength, deckSamples } from './board.js'
-import { newPaddle, advancePaddle, bladeContact, fullPull } from './paddle.js'
+import { newPaddle, advancePaddle, bladeContact, recordPull, rhythmBonus } from './paddle.js'
 import { newStance, advanceStance } from './stance.js'
 export const { sin, cos, abs, exp, PI, hypot, min, max } = Math
 export const clamp = (x, l = 0, h = 1) => max(l, min(h, x))
@@ -15,13 +15,15 @@ export const sand = (x, z) =>
   (z - shore(x)) * 0.074 * beachFactor(x) + 0.025 * sin(x * 1.6 + z) * smooth(0, 5, z)
 export const bend = (x) => 0.103 * x + 1.35 * sin(0.095 * x)
 export const period = 10,
-  speed = 5.1,
+  speed = 5.8,
   spacing = period * speed
+// Keep the first big set (crest 11) just outside the outer reef at launch.
+export const waveOrigin = 11 * spacing - 602
 export const launchDuration = 0.74
 export const remount = { impact: 0.38, reach: 1.02, kneeling: 1.88, ready: 2.88 }
 export const leashLength = 3.05
-export const crest = (x, t, i) => speed * t - spacing * i + bend(x) - 20
-export const nextWave = (x, z, t) => Math.ceil((speed * t + bend(x) - 20 - z) / spacing)
+export const crest = (x, t, i) => speed * t - spacing * i + bend(x) + waveOrigin
+export const nextWave = (x, z, t) => Math.ceil((speed * t + bend(x) + waveOrigin - z) / spacing)
 export const eta = (p, i = nextWave(p.x, p.z, p.t)) => (p.z - crest(p.x, p.t, i)) / speed
 // Trough-to-crest targets in metres, shared with the water shader.
 export const bigFaces = { inside: 10 * 0.3048, outside: 15 * 0.3048 }
@@ -59,7 +61,7 @@ export function breaker(x, t, i, bigDay = true) {
 
 export function breakingWaveAt(x, z, t, bigDay = true) {
   if (z > outside.z + 80 || z < outside.z - 10) return null
-  const i = Math.round((speed * t + bend(x) - 20 - z) / spacing)
+  const i = Math.round((speed * t + bend(x) + waveOrigin - z) / spacing)
   const section = breaker(x, t, i, bigDay)
   const d = z - section.z
   if (d < -1 || d > 8 || section.curl < 0.05) return null
@@ -70,7 +72,7 @@ export function breakingWaveAt(x, z, t, bigDay = true) {
 }
 
 export function surface(x, z, t, bigDay = true) {
-  const i = Math.round((speed * t + bend(x) - 20 - z) / spacing)
+  const i = Math.round((speed * t + bend(x) + waveOrigin - z) / spacing)
   const d = z - crest(x, t, i)
   const dist = shore(x) - z
   const outer = outerEnergy(x, z - d)
@@ -337,22 +339,28 @@ export function takeoff(p) {
   const steep = smooth(1.1, 3.4, size)
   const slope = bend(p.x + 0.5) - bend(p.x - 0.5)
   const error = angle(p.yaw - PI - Math.atan(slope))
-  const aligned = abs(error) < 0.32 + 0.08 * steep
   const active = p.t - p.paddle.lastPull < 0.92
+  const deep = active && p.t - p.paddle.lastFull < 1.12
   const breaking = breakingWaveAt(p.x, p.z, p.t, p.bigDay)?.curl > 0.26
   // On a steep, open face the wave supplies more of the drive. Keeping
   // the nose clear lets the rider finish a stroke closer to the crest.
   const wall = smooth(1.3, 1.65, size)
+  // Extra speed buys an angled entry as long as there is still enough
+  // velocity down the face. Keep the small-wave alignment challenge.
+  const drive = deep ? wall * smooth(2.5, 4.2, p.v + 4 * rhythmBonus(p.paddle)) : 0
+  const base = 0.32 + 0.08 * steep
+  const aligned = abs(error) < base + 0.39 * drive
   const support = wall * tailLoad(p)
-  const minSpeed = mix(3.1 - 0.88 * steep, 2.15 - 0.3 * steep, support)
-  const ready = p.v > minSpeed && p.t - p.paddle.lastFull < 1.12 && active
-  const cutoff = mix(1.7 + 1.5 * steep, 0.35, support)
+  const minSpeed = mix(3.1 - 0.88 * steep, 2 - 0.15 * steep, support)
+  const ready = deep && p.v * min(1, cos(error) / cos(base)) > minSpeed
+  const cutoff = mix(mix(1.7 + 1.5 * steep, 0.55, drive), -0.15, support)
   const window = !breaking && d > cutoff && d < 4.2 + 2.25 * steep
   // Leave room to correct after missing the normal takeoff. Once the
   // crest passes a tail-weighted board it can simply roll underneath.
   const late = breaking || (size > 1.3 && d > -0.65 && d < 0.75 * cutoff && p.trim > -0.32)
   const steepFace = !breaking && wall > 0.5 && d > 0.35 && d < 6.6 && !(window && ready)
-  return { i, error, aligned, active, ready, late, window, size, steepFace }
+  const canPowerThrough = !breaking && wall > 0 && abs(error) < base + 0.39 * wall
+  return { i, error, aligned, active, ready, late, window, size, steepFace, canPowerThrough }
 }
 
 // Reserve some cord for the submerged leg and the vertical drop.
@@ -459,11 +467,7 @@ function moveBoard(p, k, dt) {
     const { rotation, height } = boardPose(p)
     const force = bladeContact(p, rotation, height, surface)
     p.power = p.pivot ? 0 : force * (a.front ? 1 : 0.68)
-    if (p.power > 0.03) {
-      a.lastPull = p.t
-      a.work += dt * force * smooth(0.04, 0.28, a.depth)
-      if (a.work >= fullPull) a.lastFull = p.t
-    }
+    recordPull(p, force, dt)
     if (p.wet === 1) balanceBoard(p, rotation.x, dt)
     if (p.recovery) return
     if (p.pivot) {
@@ -512,8 +516,9 @@ function moveBoard(p, k, dt) {
     }
   } else {
     if (!riding) {
-      p.v += dt * (p.power * 8.8 - 0.25 * p.v - 0.087 * p.v * abs(p.v))
-      p.v = clamp(p.v, 0, 4.35)
+      const bonus = rhythmBonus(p.paddle)
+      p.v += dt * (p.power * 8.8 * (1 + bonus) - 0.25 * p.v - 0.087 * p.v * abs(p.v))
+      p.v = clamp(p.v, 0, 4.35 + bonus * 3)
       const wave = takeoff(p)
       const trying = !p.pivot && dist > 20 && p.z > outside.z - 25 && wave.active
       if (trying && wave.late && abs(wave.error) < 0.7 && p.power > 0.025) {
@@ -539,7 +544,7 @@ function moveBoard(p, k, dt) {
         p.reefRide = wave.size > 1
         p.ride = 0
         p.count++
-        p.v = 5.65
+        p.v = speed + 0.55
         p.stalled = 0
         p.pivot = false
         p.until = 0
@@ -586,7 +591,7 @@ function moveBoard(p, k, dt) {
   if (!walking && !riding) {
     const h = surface(p.x, p.z, p.t, p.bigDay)
     // Do not let crest drift push a powered board ahead of the swell.
-    p.z += dt * min(0.12 + h * 0.58, max(0.12, speed - 0.55 - forward * p.v))
+    p.z += dt * min(0.12 + h * 0.58, max(0.12, speed - 1 - forward * p.v))
   }
 
   const beach = nearestBeach(p.x)

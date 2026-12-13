@@ -1,7 +1,7 @@
 import { approach, paddleOut } from './inputs.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { startOutside, pivot, update, boardPose, rideWeight } from '../src/surf.js'
+import { startOutside, pivot, update, boardPose, rideWeight, incomingSwell } from '../src/surf.js'
 import { advanceStance, solveKnee, stancePose } from '../src/stance.js'
 import { deckHeight } from '../src/board.js'
 
@@ -21,7 +21,9 @@ function takeoff() {
 test('the rider staggers over a swell and squares up again after it passes', () => {
   const p = startOutside()
   const [front, back] = p.stance.feet
-  advance(p, 3.3, paddleOut)
+  // Sample the stagger as the swell reaches the nose, independent of set timing.
+  for (let i = 0; i < 900 && !(incomingSwell(p)?.d < 5.4); i++) update(p, paddleOut(p), dt)
+  assert.ok(incomingSwell(p)?.braced)
   assert.ok(back.z > 0.24 && back.z - front.z > 0.24)
   advance(p, 1.8, paddleOut)
   assert.equal(p.mode, 'paddle')

@@ -257,7 +257,7 @@ function ride(group, a, p, dt, size, wall) {
   const target = PI - direction * smooth(0.13, 0.95, a.age)
   a.lean = mix(a.lean, clamp(angle(target - a.yaw) * 3, -1, 1), 1 - Math.exp(-7 * dt))
   turn(a, target, a.long ? 1.1 : 2, dt)
-  a.v = mix(a.v, 5.6 + abs(direction) * 1.65 + 0.35 * pump, 1 - Math.exp(-3 * dt))
+  a.v = mix(a.v, speed + 0.5 + abs(direction) * 1.65 + 0.35 * pump, 1 - Math.exp(-3 * dt))
   move(a, dt)
   const d = a.z - crest(a.x, p.t, a.wave)
   a.z += dt * clamp((3.75 + 0.68 * pump - d) * 2.2, -3, 3.6)

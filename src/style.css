@@ -298,6 +298,37 @@ kbd {
 #pull.full span:before {
   background: #7bffdb;
 }
+#rhythm:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 7px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+#rhythm span {
+  margin-right: 3px;
+  letter-spacing: 0.06em;
+}
+#rhythm i {
+  width: 7px;
+  height: 10px;
+  transform: skew(-18deg);
+  border-radius: 2px;
+  background: #ffffff40;
+}
+#rhythm i.lit {
+  background: #7bffdb;
+}
+#rhythm b {
+  color: #7bffdb;
+  margin-left: 2px;
+}
+#rhythm strong {
+  margin-left: auto;
+  color: #ffda92;
+}
 #reading {
   font-size: 17px;
   font-weight: 800;
@@ -649,8 +680,10 @@ dialog button {
     width: 152px;
     padding: 8px 10px 10px;
   }
-  .ends {
+  .ends, #rhythm:not([hidden]) {
     font-size: 9px;
+  }
+  .ends {
     margin-bottom: 5px;
   }
   #touch {
