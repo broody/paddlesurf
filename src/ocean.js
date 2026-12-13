@@ -2,6 +2,7 @@ import * as T from 'three'
 import { hmh, outside, rock, shoreline, coastOrigin } from './bay.js'
 import { bigFaces } from './surf.js'
 import { barrels } from './barrels.js'
+import { wakeWidth } from './wakes.js'
 
 function noiseMap() {
   const data = new Uint8Array(256 * 256)
@@ -69,7 +70,7 @@ vec3 tubeFace(vec3 p,float d,float curl) {
   return water+vec3(.13,.25,.27)*smoothstep(.59,.82,ribbon+.25*(ripple-.5));
 }
 `
-export function ocean(scene) {
+export function ocean(scene, wakes) {
   const coast = new T.DataTexture(shoreline, shoreline.length, 1, T.RedFormat, T.FloatType)
   coast.needsUpdate = true
   const uniforms = {
@@ -85,6 +86,8 @@ export function ocean(scene) {
     entry: { value: new T.Vector3(0, 0, -10) },
     board: { value: new T.Vector3() },
     motion: { value: new T.Vector3() },
+    wakeMap: { value: wakes.texture },
+    wakeOrigin: { value: wakes.origin },
   }
   const sky = new T.Mesh(
     new T.SphereGeometry(1800, 48, 32),
@@ -212,7 +215,8 @@ export function ocean(scene) {
     varying vec4 outerBreak;
     varying vec2 gradient;
     uniform vec3 board,motion,blade,entry;
-    uniform sampler2D wind;
+    uniform sampler2D wind,wakeMap;
+    uniform vec2 wakeOrigin;
     vec2 waves(vec2 uv) {return texture2D(wind,uv).rg-.502;}
     vec3 reflectedSky(vec3 ray, float deep) {
       float y=max(.001,ray.y);
@@ -320,6 +324,12 @@ export function ocean(scene) {
       float trail=motion.z*smoothstep(-1.06,.16,behind)*(1.-smoothstep(.93,6.,behind));
       float wake=smoothstep(.3,.96,wash*trail+lace*.74+detail*.29-.32)*trail;
       foam+=wake*(1.-smoothstep(.6,3.2,behind)*curl)*(1.-.55*pocket);
+      // Both rails shed whitewater that fans out and breaks into bubbles.
+      vec2 wakeUV=(p-wakeOrigin+.28*chop+.14*longRip)/${wakeWidth.toFixed(1)};
+      float churn=texture2D(wakeMap,wakeUV).r;
+      float froth=churn+1.02*(lace-.5)+.67*(detail-.5);
+      float streak=smoothstep(.04,.76,froth)*smoothstep(.01,.21,churn)*(.54+.72*detail);
+      foam=max(foam,streak);
       vec3 white=mix(vec3(.57,.786,.84),vec3(1.,.997,.96),smoothstep(.14,.81,.56*lace+.64*detail+.12*norm.y));
       white-=vec3(.32,.17,.09)*pocket;
       foam*=.86+.25*detail;

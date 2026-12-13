@@ -4,6 +4,7 @@ import { kahalewai, hmh, outside, inside, rock, shore, distance } from './bay.js
 import { map, overview } from './chart.js'
 import { land } from './land.js'
 import { ocean } from './ocean.js'
+import { wakeMap } from './wakes.js'
 import { waterAudio } from './water-audio.js'
 import { spray } from './spray.js'
 import { strokeCue, fullPull } from './paddle.js'
@@ -65,7 +66,8 @@ sun.shadow.mapSize.set(2048, 2048)
 sun.shadow.normalBias = 0.018
 sun.shadow.bias = -0.00015
 scene.add(sun, sun.target, new T.HemisphereLight(0xfffaff, 0xffd5a5, 1.66))
-const sea = ocean(scene)
+const wakes = wakeMap()
+const sea = ocean(scene, wakes)
 land(scene)
 const player = rider(scene)
 const drawSurfers = surferView(scene)
@@ -421,6 +423,7 @@ function hud() {
 function draw(dt) {
   const afloat = boardPose(p)
   player(p, afloat)
+  wakes.draw(p)
   sea(p)
   splash(p)
   const follow = 1 - Math.exp(-dt * 5)
@@ -510,6 +513,7 @@ function frame(now) {
     while (acc >= 1 / 90) {
       update(p, k.strokeTap ? { ...k, [k.strokeTap]: true } : k, 1 / 90)
       updateLineup(lineup, p, 1 / 90)
+      wakes.record(p, lineup.surfers)
       k.strokeTap = null
       acc -= 1 / 90
     }

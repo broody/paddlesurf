@@ -10,6 +10,20 @@ const colors = [0xff633c, 0x27dbbf, 0xffc635, 0xe7fbff, 0x3695dc, 0x193752, 0xef
 const skin = [0x9a5035, 0xf3b080, 0xd17c49, 0x83452c, 0xed9969]
 const hair = [0x2d1f24, 0x482b1b, 0x191827, 0xcb8141, 0x382323]
 
+// Board-local -Z is the nose. Pull toward +Z under water, then swing
+// forward with a high elbow and the hand clear of the rail.
+export function paddleHand(phase, side) {
+  const stroke = phase + (side > 0 ? PI : 0)
+  const pull = sin(stroke)
+  const reach = cos(stroke)
+  const recovery = Math.max(0, -pull)
+  return v(
+    side * (0.36 + 0.18 * recovery - 0.035 * pull),
+    0.03 - 0.25 * pull + 0.26 * recovery,
+    -0.26 - 0.51 * reach,
+  )
+}
+
 // Hull cross sections have rolled rails, a raised nose and a colored rail band.
 function hull(long) {
   const pos = [],
@@ -106,7 +120,7 @@ export function surferView(scene) {
     const carve = a.lean * rise
     const travel = a.long ? 0.17 * sin(a.age * 1.6) : 0
     const pump = rise * (a.long ? 0.04 : 0.095) * sin(a.age * (a.long ? 3 : 6))
-    const roll = sin(a.phase) * paddle
+    const roll = -sin(a.phase) * paddle
     const hips = v(
       0.04 * side * rise,
       0.16 + 0.04 * sit + 0.58 * rise + 0.69 * walk + pump,
@@ -159,12 +173,7 @@ export function surferView(scene) {
         ball(suit ? top : flesh, knee, 0.071)
       }
       const shoulder = chest.clone().add(v(s * (0.2 - rise * 0.09), 0, side * s * rise * 0.15))
-      const stroke = a.phase + (s > 0 ? PI : 0)
-      const hand = v(
-        s * (0.405 + 0.155 * Math.max(0, sin(stroke))),
-        0.215 + 0.43 * sin(stroke),
-        -0.33 - 0.57 * cos(stroke),
-      )
+      const hand = paddleHand(a.phase, s)
       hand.lerp(v(s * 0.34, 0.09, -0.025), sit)
       hand.lerp(
         v(s * 0.48 + carve * 0.15, chest.y - 0.17 + s * carve * 0.22, chest.z + s * side * 0.49),
@@ -175,7 +184,10 @@ export function surferView(scene) {
       else hand.lerp(v(-0.33, 0.79, 0.03), walk)
       const elbow = shoulder.clone().lerp(hand, 0.52)
       elbow.x += s * (0.078 + 0.075 * paddle)
-      elbow.y += paddle * 0.11 - 0.1 * (rise + sit) + (s > 0 ? wave * 0.1 : 0)
+      elbow.y +=
+        paddle * (0.1 + 0.13 * Math.max(0, s * sin(a.phase))) -
+        0.1 * (rise + sit) +
+        (s > 0 ? wave * 0.1 : 0)
       elbow.z += 0.085
       span(top, shoulder, elbow, 0.074)
       span(suit ? top : flesh, elbow, hand, 0.055)
@@ -266,7 +278,7 @@ export function surferView(scene) {
       const count = fall ? 30 : a.mode === 'ride' ? 21 : 8
       for (let j = 0; j < count; j++) {
         const u = (t * 2.3 + j * 0.618) % 1
-        const reach = fall ? 1.42 : 0.1 * a.v
+        const reach = fall ? 1.42 : 0.1 * a.v * (1 - (j % 2 ? 1 : -1) * a.lean * 0.65)
         const f = fall ? sin(j * 9) * u : -1.8 * u
         const s = (j % 2 ? 1 : -1) * (0.28 + u * reach)
         const height = water(f, s) + reach * u * (1 - u) * (fall ? 2 : 1)
@@ -274,7 +286,7 @@ export function surferView(scene) {
           foam,
           0xe2ffff,
           v(a.x + dx * f - dz * s, height, a.z + dz * f + dx * s),
-          v(0.037, 0.024, 0.051),
+          v(0.028, 0.02, 0.031),
         )
       }
     }
