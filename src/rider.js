@@ -14,8 +14,6 @@ import {
   surface,
   rideWeight,
   breakingWaveAt,
-  gravity,
-  balanceLimit,
 } from './surf.js'
 
 import { paddlePose, solveElbow, paddleLength, shaftGrip } from './paddle.js'
@@ -445,7 +443,7 @@ export function rider(scene) {
   const upright = new T.Quaternion().setFromUnitVectors(Y, V(-0.09, 0.98, -0.19).normalize())
   const handleGrip = new T.Quaternion().setFromEuler(new T.Euler(PI / 2, -PI / 2, 0, 'YXZ'))
   const local = (object, v) => v.applyQuaternion(object.quaternion).add(object.position)
-  return (p, afloat) => {
+  return (p, afloat, guide) => {
     const w = p.wet,
       walk = 1 - w
     const pose = paddlePose(p, p.stance.brace)
@@ -458,10 +456,9 @@ export function rider(scene) {
     const surf = stance.surf
     marker.visible = w === 1 && !p.recovery
     if (marker.visible) {
-      const load = gravity(p)
-      marker.position.set(stance.hip.x, 0.046, -0.5 * load)
+      marker.position.set(stance.hip.x, 0.046, -0.5 * guide.weight)
       marker.children[2].material.color.setHex(
-        Math.abs(load) > balanceLimit(p) * 0.86 ? 0xff6725 : 0x69ffdf,
+        guide.danger ? 0xff6725 : guide.onTarget ? 0x69ffdf : 0xffcd56,
       )
     }
     root.position.set(p.x, mix(sand(p.x, p.z), afloat.height, w), p.z)

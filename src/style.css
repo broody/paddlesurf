@@ -221,7 +221,7 @@ kbd {
   gap: 12px;
 }
 #balance {
-  width: 192px;
+  width: 218px;
   padding: 9px 14px 14px;
   border-radius: 16px;
   background: #062c3acc;
@@ -239,15 +239,34 @@ kbd {
 .rail {
   position: relative;
   border-radius: 22% 64% 64% 22% / 50%;
-  height: 17px;
+  height: 19px;
   border: 1px solid #fff9;
   background: linear-gradient(
     to right,
     #ff7138 calc(50% - var(--safe)),
-    #62d7c6 calc(50% - var(--safe)),
-    #62d7c6 calc(50% + var(--safe)),
+    #ffffff30 calc(50% - var(--safe)),
+    #ffffff30 calc(50% + var(--safe)),
     #ff7138 calc(50% + var(--safe))
   );
+}
+#phase {
+  color: #ffda92;
+}
+.on-target #phase {
+  color: #7bffdb;
+}
+.danger #phase {
+  color: #ff9465;
+}
+.rail span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--target);
+  width: var(--band);
+  transform: translateX(-50%);
+  background: #62d7c6;
+  border-radius: 4px;
 }
 .rail::before,
 .rail i {
@@ -262,10 +281,14 @@ kbd {
 }
 .rail i {
   left: var(--weight);
+  background: #ffda92;
   height: 13px;
   width: 13px;
   border: 2px solid #073646;
   border-radius: 50%;
+}
+.on-target .rail i {
+  background: white;
 }
 .danger .rail i {
   background: #ff532a;

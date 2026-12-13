@@ -133,8 +133,8 @@ export function boardPose(p) {
     }
   }
   // Apply the load after flotation so the nose can actually go under.
-  rotation.x -= 0.38 * p.dive
-  height -= 0.17 * p.dive
+  rotation.x -= 0.38 * p.dive + 0.15 * p.noseLoad
+  height -= 0.17 * p.dive + 0.07 * p.noseLoad
   if (p.mode === 'ride' || p.recovery) {
     const weight = rideWeight(p)
     rotation.x -= 0.081 * weight + 0.21 * smooth(0.72, 1, weight)
@@ -167,6 +167,7 @@ export function start(bigDay = true, spot = launch) {
     balance: 0,
     tipping: 0,
     dive: 0,
+    noseLoad: 0,
     trimLocked: false,
     caughtAt: 0,
     takeoffPitch: 0,
@@ -217,6 +218,7 @@ function endRide(p, fall = false, reason = '') {
       pitch: p.mode === 'paddle' ? paddlePitch(p) : 0,
       forward:
         reason === 'Too steep' ||
+        reason === 'Pearled' ||
         reason === 'Nose buried' ||
         (p.balance > 0 && reason === 'Lost balance'),
       backward: p.balance < 0 && reason === 'Lost balance',
@@ -225,6 +227,7 @@ function endRide(p, fall = false, reason = '') {
   const paddleFall = fall && p.mode === 'paddle'
   if (paddleFall) p.ride = 0
   p.tipping = 0
+  p.noseLoad = 0
   p.trimLocked = true
   p.balance = 0
   p.trim = 0
@@ -288,7 +291,8 @@ export function update(p, k, dt) {
 // Signed position of the rider's projected mass along the pad. Pitch pushes
 // it downhill. A moving hull tolerates more trim before the rail goes under.
 export function gravity(p) {
-  return p.mode === 'ride' ? rideWeight(p) : p.balance
+  if (p.mode !== 'ride') return p.balance
+  return mix(p.balance, rideWeight(p), smooth(0, 0.38, p.t - p.caughtAt))
 }
 export function balanceLimit(p) {
   if (p.mode === 'ride') return 0.9
@@ -309,37 +313,129 @@ function balanceBoard(p, pitch, dt) {
 // A short step back lifts the nose. More tail pressure still brakes the ride.
 const tailLoad = (p) => smooth(0, 0.36, -p.trim)
 
-// Compare the heading with the local normal of the curved crest, not the
-// map axis. A small swell needs a sustained, submerged pull and more speed.
-export function takeoff(p) {
+// The Kahalewai spit passes within 17 m of the practice line. Leave room
+// for that run and end the ride before the board can touch shore.
+export const takeoffClearance = 14
+
+// Use the same projected load as the deck marker. During the approach,
+// reach forward for glide. As the wave lifts the tail the target moves
+// aft, earlier and farther on big faces. Distances are relative to the
+// moving crest, so a faster board has more time to make that transition.
+function approachTrim(p) {
   const i = nextWave(p.x, p.z, p.t - 0.18)
   const d = eta(p, i) * speed
   const size = faceHeight(p.x, p.z, i, p.bigDay)
-  const steep = smooth(1.1, 3.4, size)
   const slope = bend(p.x + 0.5) - bend(p.x - 0.5)
   const error = angle(p.yaw - PI - Math.atan(slope))
+  const wall = smooth(1.3, 1.65, size)
+  const steep = smooth(1.1, 3.4, size)
+  const lift = 1 - smooth(3.2 + 2.8 * steep, 7.5 + 3.8 * steep, d)
+  const target = mix(0.29, 0.23 - 0.27 * wall - 0.1 * steep, lift)
+  const width = 0.23 - 0.055 * wall - 0.055 * lift * steep
+  const offset = p.balance - target
+  const fit = 1 - smooth(0.06, width + 0.17, abs(offset))
+  const approaching =
+    p.mode === 'paddle' &&
+    !p.pivot &&
+    !p.recovery &&
+    p.wet === 1 &&
+    (!p.count || i !== p.wave) &&
+    abs(error) < 0.93 &&
+    p.z > outside.z - 25 &&
+    seaDistance(p.x, p.z) > takeoffClearance &&
+    d > -0.65 &&
+    d < 19
+  // Only a submerged stroke supplies thrust. A buried rail or dragging
+  // tail wastes some of it. There is no passive push from moving the feet.
+  const efficiency = approaching
+    ? 1 + smooth(0, 3, 19 - d) * (0.13 * fit - 0.03 - 0.19 * smooth(width, 0.7, abs(offset)))
+    : 1
+  return {
+    i,
+    d,
+    size,
+    error,
+    steep,
+    wall,
+    lift,
+    target,
+    width,
+    offset,
+    fit,
+    approaching,
+    efficiency,
+  }
+}
+
+export function takeoff(p, approach = approachTrim(p)) {
+  const { i, d, size, error, steep, wall, lift, fit, offset, width } = approach
   const active = p.t - p.paddle.lastPull < 0.92
   const deep = active && p.t - p.paddle.lastFull < 1.12
   const breaking = breakingWaveAt(p.x, p.z, p.t, p.bigDay)?.curl > 0.26
-  // On a steep, open face the wave supplies more of the drive. Keeping
-  // the nose clear lets the rider finish a stroke closer to the crest.
-  const wall = smooth(1.3, 1.65, size)
-  // Extra speed buys an angled entry as long as there is still enough
-  // velocity down the face. Keep the small-wave alignment challenge.
   const drive = deep ? wall * smooth(2.5, 4.2, p.v + 4 * rhythmBonus(p.paddle)) : 0
   const base = 0.32 + 0.08 * steep
   const aligned = abs(error) < base + 0.39 * drive
   const support = wall * tailLoad(p)
-  const minSpeed = mix(3.1 - 0.88 * steep, 2 - 0.15 * steep, support)
-  const ready = deep && p.v * min(1, cos(error) / cos(base)) > minSpeed
+
+  // A clean trim buys a slower entry. Momentum down the face can pay
+  // for some trim error, but cannot rescue a submerged nose.
+  const downFace = p.v * min(1, cos(error) / cos(base))
+  const drag = smooth(width, 0.68, abs(offset))
+  const minSpeed = mix(
+    3.24 - 0.67 * steep - 0.61 * fit + 1.45 * drag,
+    2.05 - 0.18 * steep - 0.25 * fit + 1.35 * smooth(0.42, 0.85, -p.trim),
+    support,
+  )
+  const nose = lift * wall * smooth(0.11, 0.37, p.trim) * smooth(0.26, 0.56, p.balance)
+  const diving = approach.approaching && nose >= 0.45
+  const ready = deep && downFace > minSpeed && !diving && abs(p.balance) < balanceLimit(p)
   const cutoff = mix(mix(1.7 + 1.5 * steep, 0.55, drive), -0.15, support)
   const window = !breaking && d > cutoff && d < 4.2 + 2.25 * steep
-  // Leave room to correct after missing the normal takeoff. Once the
-  // crest passes a tail-weighted board it can simply roll underneath.
   const late = breaking || (size > 1.3 && d > -0.65 && d < 0.75 * cutoff && p.trim > -0.32)
   const steepFace = !breaking && wall > 0.5 && d > 0.35 && d < 6.6 && !(window && ready)
   const canPowerThrough = !breaking && wall > 0 && abs(error) < base + 0.39 * wall
-  return { i, error, aligned, active, ready, late, window, size, steepFace, canPowerThrough }
+  return {
+    ...approach,
+    active,
+    aligned,
+    ready,
+    late,
+    window,
+    steepFace,
+    canPowerThrough,
+    nose,
+    diving,
+    minSpeed,
+  }
+}
+
+// The green band is best trim. Orange ends mark actual fall risk.
+// Both the HUD and the ring on the board use this one reading.
+export function balanceGuide(p, wave = takeoff(p), swell = incomingSwell(p)) {
+  const weight = gravity(p)
+  const limit = balanceLimit(p)
+  let target = 0,
+    width = min(0.35, limit * 0.55),
+    phase = 'Balance'
+  if (p.mode === 'ride') {
+    const drop = 1 - smooth(0.3, 1.6, p.t - p.caughtAt)
+    const carve = smooth(0.12, 0.75, abs(p.lean))
+    target = mix(mix(0.21, -0.31, carve), p.reefRide ? -0.12 : 0.08, drop)
+    width = 0.29 - 0.1 * drop
+    phase = drop > 0.5 ? 'Drop' : carve > 0.45 ? 'Carve' : 'Glide'
+  } else if (swell && !swell.clear) {
+    phase = 'Brace'
+    // The swell check uses foot position. Include the current pitch and reach
+    // in the marker target so a correctly braced stance stays green.
+    target = clamp(weight - p.trim - swell.tail - 0.13, -limit + 0.13, limit - 0.13)
+    width = 0.13
+  } else if (wave.approaching) {
+    phase = wave.lift > 0.45 && wave.wall > 0.5 ? 'Lift' : 'Drive'
+    target = wave.target
+    width = wave.width
+  }
+  const danger = abs(weight) > limit * 0.86 || wave.diving
+  return { weight, limit, target, width, phase, danger, onTarget: abs(weight - target) <= width }
 }
 
 // Reserve some cord for the submerged leg and the vertical drop.
@@ -495,26 +591,31 @@ function moveBoard(p, k, dt) {
     }
   } else {
     if (!riding) {
+      const approach = approachTrim(p)
       const bonus = rhythmBonus(p.paddle)
-      p.v += dt * (p.power * 8.8 * (1 + bonus) - 0.25 * p.v - 0.087 * p.v * abs(p.v))
+      p.v +=
+        dt *
+        (p.power * 8.8 * (1 + bonus) * approach.efficiency - 0.25 * p.v - 0.087 * p.v * abs(p.v))
       p.v = clamp(p.v, 0, 4.35 + bonus * 3)
-      const wave = takeoff(p)
-      const trying = !p.pivot && dist > 20 && p.z > outside.z - 25 && wave.active
+      const wave = takeoff(p, approach)
+      const trying = wave.approaching && wave.active
+      // Give a loaded nose a fraction of a second to recover. A player
+      // who reacts to the lift can still plant the last stroke.
+      const burying = trying && wave.aligned && wave.diving
+      p.noseLoad = clamp(p.noseLoad + dt * (burying ? 3.5 * wave.nose : -5))
+      if (p.noseLoad >= 1) {
+        endRide(p, true, 'Pearled')
+        return
+      }
       if (trying && wave.late && abs(wave.error) < 0.7 && p.power > 0.025) {
         endRide(p, true, 'Too steep')
         return
       }
-      if (
-        trying &&
-        wave.aligned &&
-        wave.window &&
-        !wave.late &&
-        wave.ready &&
-        abs(p.balance) < 0.85
-      ) {
+      if (trying && wave.aligned && wave.window && !wave.late && wave.ready) {
         p.mode = 'ride'
         p.caughtAt = p.t
         p.takeoffPitch = paddlePitch(p)
+        p.noseLoad = 0
         p.pearl = false
         p.tipping = 0
         p.paddle.queued = null
@@ -523,7 +624,6 @@ function moveBoard(p, k, dt) {
         p.reefRide = wave.size > 1
         p.ride = 0
         p.count++
-        p.v = speed + 0.55
         p.stalled = 0
         p.pivot = false
         p.until = 0
@@ -539,7 +639,11 @@ function moveBoard(p, k, dt) {
       const brake = 4.2 * max(0, -weight) + 8 * smooth(0.56, 1, -p.trim)
       const acceleration =
         drive + 4.8 * max(0, weight) - brake - 0.122 * p.v * p.v - 0.75 * abs(p.turn)
-      p.v = clamp(p.v + dt * acceleration, 1, 10)
+      // Keep paddle speed at release and let the face accelerate the
+      // board as the surfer plants the back foot.
+      const pickup =
+        (1 - smooth(0.1, 0.46, p.t - p.caughtAt)) * (8 + 3 * slope) * max(0, speed + 0.55 - p.v)
+      p.v = clamp(p.v + dt * (acceleration + pickup), 1, 10)
       // Nose pressure builds faster when dropping down a steep face.
       if (weight >= 0.985 - 0.075 * clamp(slope)) {
         endRide(p, true, 'Pearled')

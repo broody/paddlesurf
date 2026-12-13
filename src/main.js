@@ -13,9 +13,9 @@ import { createLineup, updateLineup } from './lineup.js'
 import { surferView } from './surfers.js'
 import {
   boardPose,
-  gravity,
-  balanceLimit,
+  balanceGuide,
   takeoff,
+  takeoffClearance,
   incomingSwell,
   start,
   outerEnergy,
@@ -288,7 +288,7 @@ for (let i = -54; i <= 54; i++) {
   ribbon.appendChild(tick)
 }
 let lastHint, lastRead
-function hud() {
+function hud(wave, swell, guide) {
   map(ctx, p, lineup.surfers)
   ribbon.style.transform = 'translateX(' + (-angle(heading) * 468) / PI + 'px)'
   const walk = p.mode === 'walk',
@@ -299,18 +299,20 @@ function hud() {
   const lineupDistance = Math.round(distance(p, inside))
   const key = (x) => '<kbd>' + x + '</kbd>'
   const section = breakingWaveAt(p.x, p.z, p.t, p.bigDay)
-  const weight = gravity(p)
-  const limit = balanceLimit(p)
-  const danger = Math.abs(weight) > limit * 0.86
-  const wave = takeoff(p)
-  const swell = incomingSwell(p)
+  const { weight, limit, target, width, phase, danger, onTarget } = guide
   const pulls = key('Q') + key('E')
   const balance = $('#balance')
   balance.hidden = p.wet < 1 || !!p.recovery
   if (!balance.hidden) {
     balance.style.setProperty('--weight', 50 + clamp(weight, -1.2, 1.2) * 37 + '%')
     balance.style.setProperty('--safe', 37 * limit + '%')
+    balance.style.setProperty('--target', 50 + 37 * target + '%')
+    balance.style.setProperty('--band', 74 * width + '%')
     balance.classList.toggle('danger', danger)
+    balance.classList.toggle('on-target', onTarget)
+    const phaseLabel = $('#phase')
+    const cue = onTarget ? phase : weight > target ? '‹ ' + phase : phase + ' ›'
+    if (phaseLabel.textContent !== cue) phaseLabel.textContent = cue
     const a = p.paddle
     const pull = $('#pull')
     pull.hidden = ride
@@ -356,6 +358,7 @@ function hud() {
   else if (swell && !swell.clear && p.trim < -0.55) hint = key('W') + ' Ease forward a little'
   else if (swell && !swell.clear)
     hint = k.back ? 'Release ' + key('S') + ' · Glide over the swell' : 'Glide over the swell'
+  else if (wave.diving) hint = key('S') + ' Nose diving · Step back'
   else if (!ride && danger)
     hint = weight > 0 ? key('S') + ' Shift toward the tail' : key('W') + ' Shift toward the nose'
   else if (ride && weight > 0.63) hint = key('S') + ' Nose diving  ·  Ease back'
@@ -381,14 +384,21 @@ function hud() {
     hint = pulls + ' HMH lineup  ·  ' + Math.round(distance(p, hmh)) + ' m'
   else if (lineupDistance <= 14 && p.z <= -59 && away) hint = key('Space') + ' Turn toward shore'
   else if (away) hint = pulls + ' Paddle to the lineup  ·  ' + lineupDistance + ' m'
-  else if (dist < 20) hint = key('Space') + ' Turn out to sea'
+  else if (dist < takeoffClearance) hint = key('Space') + ' Turn out to sea'
   else if (!wave.aligned && !wave.canPowerThrough)
     hint =
       wave.error > 0 ? key('D') + ' Sweep right to line up' : key('A') + ' Sweep left to line up'
   else if (p.z < outside.z - 23) hint = pulls + ' Paddle in toward the reef'
-  else if (wave.steepFace)
-    hint = p.trim > -0.32 ? key('S') + ' Step back and pull' : pulls + ' Deep pull for the drop'
   else if (wave.late) hint = 'Wait for the next swell'
+  else if (
+    wave.approaching &&
+    wave.lift > 0.45 &&
+    wave.wall > 0.5 &&
+    weight > target + width &&
+    !wave.ready
+  )
+    hint = key('S') + ' Step back and pull'
+  else if (wave.steepFace) hint = pulls + ' Deep pulls for the drop'
   else if (!wave.aligned && sec < 3.2) hint = pulls + ' Build speed for an angled takeoff'
   else if (
     sec >= 2.65 &&
@@ -398,9 +408,13 @@ function hud() {
     hint = '15 ft set  ·  Paddle in ' + Math.ceil(sec - 2.65) + ' s'
   else if (sec < 1.95 && wave.size < 1.5 && !wave.active && p.v < 1.6)
     hint = 'Wait for the next swell'
-  else if (sec < 2.65 && sec > 0.26)
-    hint = pulls + (wave.ready ? ' Keep your line' : ' Deep pulls to catch the wave')
-  else if (sec <= 0.26 || sec > 9.6) hint = 'Wait for the next swell'
+  else if (sec < 2.65 && sec > 0.26) {
+    if (wave.approaching && weight < target - width && wave.lift < 0.45)
+      hint = key('W') + ' Ease forward · Deep pulls'
+    else if (wave.approaching && weight < target - width && wave.wall < 0.5)
+      hint = key('W') + ' Shift forward · Keep pulling'
+    else hint = pulls + (wave.ready ? ' Keep pulling' : ' Deep pulls to catch the wave')
+  } else if (sec <= 0.26 || sec > 9.6) hint = 'Wait for the next swell'
   else hint = key('Shift') + ' Look back  ·  Paddle in ' + Math.ceil(sec - 2.65) + ' s'
   if (coarse.matches) {
     hint = hint
@@ -447,7 +461,10 @@ function hud() {
 }
 function draw(dt) {
   const afloat = boardPose(p)
-  player(p, afloat)
+  const wave = takeoff(p)
+  const swell = incomingSwell(p)
+  const guide = balanceGuide(p, wave, swell)
+  player(p, afloat, guide)
   wakes.draw(p)
   sea(p)
   wind(p.t)
@@ -531,7 +548,7 @@ function draw(dt) {
   calls()
   if (effectsOn && audio?.state === 'running')
     mixWater(p, audio.currentTime, lineup.surfers, heading)
-  hud()
+  hud(wave, swell, guide)
   renderer.render(scene, camera)
 }
 let last = performance.now(),
