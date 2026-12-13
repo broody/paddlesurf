@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { start, update, pivot, crest, surface, spacing } from '../src/surf.js'
 
-import { kahalewai } from '../src/bay.js'
+import { kahalewai, seaDistance } from '../src/bay.js'
 const dt = 1 / 90
 function advance(p, seconds, input = {}) {
   for (let frame = 0; frame < Math.round(seconds / dt); frame++)
@@ -58,7 +58,7 @@ test('second paddle-out and landing on the beach', () => {
   pivot(p)
   advance(p, 1)
   advance(p, 7, paddle)
-  assert.ok(p.z < -23)
+  assert.ok(seaDistance(p.x, p.z) > 23)
   pivot(p)
   advance(p, 14, paddle)
   assert.equal(p.mode, 'walk')

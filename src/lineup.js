@@ -1,4 +1,14 @@
-import { distance, hmh, inside, launch, outside, rock, shore } from './bay.js'
+import {
+  distance,
+  hmh,
+  inside,
+  launch,
+  outside,
+  rock,
+  shore,
+  seaDistance,
+  clearShore,
+} from './bay.js'
 import {
   angle,
   breakingWaveAt,
@@ -266,7 +276,7 @@ function ride(group, a, p, dt, size, wall) {
     call(group, a, p, 'fall')
   } else if (
     a.age > a.duration ||
-    shore(a.x) - a.z < 9 ||
+    seaDistance(a.x, a.z) < 9 ||
     (!a.long && size < 0.83 && a.age > 1.6)
   ) {
     a.v = 1.5
@@ -358,7 +368,7 @@ function stepSurfer(group, a, p, dt) {
     takeWave(group, a, p, d, size, wall)
   }
   move(a, dt)
-  if (a.z > shore(a.x) - 1.4) a.z = shore(a.x) - 1.4
+  clearShore(a, 1.4)
   if (distance(a, rock) < 3.6) {
     a.x = rock.x + (a.x < rock.x ? -3.7 : 3.7)
     a.v *= 0.5

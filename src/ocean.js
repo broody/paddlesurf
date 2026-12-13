@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { hmh, outside, rock, shoreline, coastOrigin } from './bay.js'
+import { hmh, outside, rock, coastGrid, coastDistances, shelfWidth } from './bay.js'
 import { bigFaces, speed, spacing, waveOrigin } from './surf.js'
 import { barrels } from './barrels.js'
 import { wakeWidth } from './wakes.js'
@@ -71,7 +71,16 @@ vec3 tubeFace(vec3 p,float d,float curl) {
 }
 `
 export function ocean(scene, wakes) {
-  const coast = new T.DataTexture(shoreline, shoreline.length, 1, T.RedFormat, T.FloatType)
+  const { width, height } = coastGrid
+  const profile = new Uint16Array(2 * coastDistances.length)
+  coastDistances.forEach((d, i) => {
+    profile[2 * i] = T.DataUtils.toHalfFloat(d)
+    profile[2 * i + 1] = T.DataUtils.toHalfFloat(
+      shelfWidth(coastGrid.x + (i % width), coastGrid.z + Math.floor(i / width)),
+    )
+  })
+  const coast = new T.DataTexture(profile, width, height, T.RGFormat, T.HalfFloatType)
+  coast.magFilter = coast.minFilter = T.LinearFilter
   coast.needsUpdate = true
   const uniforms = {
     coast: { value: coast },
@@ -160,15 +169,13 @@ export function ocean(scene, wakes) {
     uniform float bigDay;
     uniform vec2 point,reefCenter;
     varying float lipScale;
-    float shore(float x) {
-      float u=clamp((x-(${coastOrigin.toFixed(1)}))*2.,0.,${(shoreline.length - 1).toFixed(1)});
-      float a=texelFetch(coast,ivec2(int(u),0),0).r;
-      float b=texelFetch(coast,ivec2(int(ceil(u)),0),0).r;
-      return mix(a,b,fract(u));
-    }
+    varying float ledge;
     void main(){
       vec2 p=position.xz+floor(board.xy*2.)*.5;
-      float x=p.x,z=p.y,dist=shore(x)-z,t=time;
+      vec2 uv=(p-vec2(${coastGrid.x}.0,${coastGrid.z}.0)+.5)/vec2(textureSize(coast,0));
+      vec2 profile=texture(coast,uv).rg;
+      ledge=profile.y;
+      float x=p.x,z=p.y,dist=profile.x,t=time;
       float b=.103*x+1.35*sin(.095*x);
       float swellPhase=${speed.toFixed(3)}*t+b+(${waveOrigin.toFixed(3)})-z;
       float i=floor(swellPhase/${spacing.toFixed(3)}+.5);
@@ -203,9 +210,8 @@ export function ocean(scene, wakes) {
       gradient=(vec2(-.103-.12825*cos(.095*x),1.)*slopeD+chopSlope*(.49+.51*outer))
         *(1.-smoothstep(90.,345.,length(position.xz)));
       float br=max(inside*(1.-smoothstep(126.,155.,dist)),(1.-smoothstep(42.,66.,dist+4.*sin(.23*x+i))))*smoothstep(2.,11.,dist);
-      float slope=(shore(x+4.)-shore(x-4.))/8.;
       world=vec3(x,y*(1.-smoothstep(90.,345.,length(position.xz))),z);
-      wave=vec4(mix(dist/sqrt(1.+slope*slope),dist,smoothstep(8.,65.,dist)),-swellPhase,br,h);
+      wave=vec4(dist,-swellPhase,br,h);
       gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
     }`,
       fragmentShader:
@@ -232,6 +238,7 @@ export function ocean(scene, wakes) {
       return mix(mix(vec3(.03,.45,.46),vec3(.01,.17,.29),deep),sky,smoothstep(-.11,.095,ray.y));
     }
     uniform vec2 rock;
+    varying float ledge;
     varying float lipScale;
     void main(){
       vec3 eye=cameraPosition-world;
@@ -282,6 +289,14 @@ export function ocean(scene, wakes) {
       float caustic=pow(max(0.,1.-abs(rays.x+rays.y)*2.8),6.);
       vec3 bottom=mix(vec3(.24,.76,.69),vec3(.025,.565,.6),smoothstep(1.,24.,depth));
       bottom*=.72+.48*shelf+.17*fbm(floorUV*.95)+caustic*.23;
+      // The sand channel in the cove runs out between darker, patchy
+      // reef flats. This is purely optical and never grounds the board.
+      float cove=1.-smoothstep(8.,30.,abs(p.x-96.+.12*depth));
+      float sandLane=max(cove,1.-smoothstep(4.,14.,abs(p.x-198.)));
+      float reefFlat=smoothstep(.33,.64,shelf+.13*chop.y+.08*ledge-.18*sandLane);
+      reefFlat*=smoothstep(.5,6.,depth)*(1.-smoothstep(32.,94.,depth));
+      bottom=mix(bottom,vec3(.09,.34,.30)*(.86+.4*shelf+caustic*.24),reefFlat*.86);
+      bottom+=vec3(.028,.15,.062)*sandLane*(1.-smoothstep(6.,65.,depth));
       vec3 sea=mix(bottom,vec3(.008,.225,.36),deep);
       sea=mix(sea,vec3(.006,.16,.315),smoothstep(94.,250.,wave.x));
       // Light transmitted through thin, steep crests.
@@ -318,6 +333,8 @@ export function ocean(scene, wakes) {
       float washPulse=1.-smoothstep(.5,5.,abs(d-.8));
       foam+=(1.-smoothstep(1.25,2.1+washPulse*1.65,rockDist))*smoothstep(.29,.64,lace+.18*washPulse);
       float edge=depth+(lace-.5)*1.1;
+      float rim=smoothstep(.1,1.8,ledge)*(1.-smoothstep(.4,2.4+ledge,edge));
+      foam+=rim*smoothstep(.24,.74,lace+.28*washPulse+.1*ripple);
       foam+=1.-smoothstep(.25,1.4,edge);
       foam+=smoothstep(.55,.7,lace+.2*(1.-smoothstep(0.,3.4,depth)))*(1.-smoothstep(1.,4.7,depth));
       float wash=(1.-smoothstep(.015,.21+.023*max(behind,0.),abs(wakeDist)))+.46*(1.-smoothstep(.01,.48,side))*smoothstep(.8,1.5,behind);

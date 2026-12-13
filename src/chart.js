@@ -1,4 +1,18 @@
-import { kahalewai, distance, hmh, inside, launch, outside, roadEnd, rock, shore } from './bay.js'
+import {
+  kahalewai,
+  distance,
+  hmh,
+  inside,
+  launch,
+  outside,
+  coast,
+  roads,
+  stream,
+  rock,
+  seaDistance,
+  school,
+  memorial,
+} from './bay.js'
 import { PI, breaker, crest, nextWave, hugeSet } from './surf.js'
 
 function diamond(ctx, x, y, color, size) {
@@ -29,30 +43,53 @@ const markers = [
   [hmh, '#ffcd56'],
   [outside, '#62efff'],
 ]
-function land(ctx, left, right, end) {
-  for (const [off, color] of [
-    [-38, '#188ea7'],
-    [-24, '#1da5ad'],
-    [-9, '#52d3c7'],
-    [-2, '#b3f6db'],
-    [0, '#ffdb93'],
-    [7, '#70a854'],
-    [16, '#307553'],
+function land(ctx) {
+  ctx.save()
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  const outline = new Path2D()
+  outline.moveTo(coast[0].x, coast[0].z)
+  for (const p of coast) outline.lineTo(p.x, p.z)
+  for (const [w, color] of [
+    [38, '#188ea7'],
+    [24, '#1da5ad'],
+    [9, '#52d3c7'],
+    [2, '#b3f6db'],
   ]) {
+    ctx.lineWidth = w * 2
+    ctx.strokeStyle = color
+    ctx.stroke(outline)
+  }
+  const bank = new Path2D(outline)
+  bank.lineTo(coast.at(-1).x, 720)
+  bank.lineTo(coast[0].x, 720)
+  bank.closePath()
+  ctx.save()
+  ctx.clip(bank)
+  ctx.fillStyle = '#307553'
+  ctx.fill(bank)
+  for (const [w, color] of [
+    [16, '#70a854'],
+    [6, '#ffdb93'],
+  ]) {
+    ctx.lineWidth = w * 2
+    ctx.strokeStyle = color
+    ctx.stroke(outline)
+  }
+  for (const { points, width, trail } of roads) {
     ctx.beginPath()
-    ctx.moveTo(left, end)
-    for (let x = left; x <= right; x++) ctx.lineTo(x, shore(x) + off)
-    ctx.lineTo(right, end)
-    ctx.fillStyle = color
-    ctx.fill()
+    for (const pt of points) ctx.lineTo(pt.x, pt.z)
+    ctx.lineWidth = width
+    ctx.strokeStyle = trail ? '#ffdb93' : '#c7d0bc'
+    ctx.stroke()
   }
   ctx.beginPath()
-  ctx.moveTo(kahalewai.x, kahalewai.z)
-  ctx.lineTo(roadEnd.x, roadEnd.z)
-  ctx.lineTo(42, 225)
+  for (const pt of stream) ctx.lineTo(pt.x, pt.z)
+  ctx.strokeStyle = '#52d3c7'
   ctx.lineWidth = 5
-  ctx.strokeStyle = '#ffedb5'
   ctx.stroke()
+  ctx.restore()
+  ctx.restore()
   ctx.beginPath()
   ctx.ellipse(rock.x, rock.z, 3.8, 2.7, 0.3, 0, 2 * PI)
   ctx.lineWidth = 1.5
@@ -69,7 +106,7 @@ export function map(ctx, p, surfers = []) {
   const scale = 1.68
   ctx.translate(180 - scale * p.x, 180 - scale * p.z)
   ctx.scale(scale, scale)
-  land(ctx, Math.floor(p.x) - 112, Math.floor(p.x) + 112, 220)
+  land(ctx)
   const next = nextWave(p.x, p.z, p.t)
   for (let i = next - 3; i <= next + 3; i++) {
     const giant = hugeSet(i, p.bigDay) && distance(p, outside) < 100
@@ -79,7 +116,7 @@ export function map(ctx, p, surfers = []) {
     let wet = false
     for (let x = p.x - 112; x <= p.x + 112; x += 2) {
       const z = crest(x, p.t, i)
-      if (z < shore(x) - 4) {
+      if (seaDistance(x, z) > 4) {
         if (wet) ctx.lineTo(x, z)
         else ctx.moveTo(x, z)
         wet = true
@@ -103,7 +140,8 @@ export function map(ctx, p, surfers = []) {
   }
   for (const [spot, color] of markers) {
     const d = distance(p, spot)
-    if (d > 95 && (spot === inside || (spot === outside && distance(p, hmh) > 150 && d > 175))) continue
+    if (d > 95 && (spot === inside || (spot === outside && distance(p, hmh) > 150 && d > 175)))
+      continue
     const f = Math.min(1, 93 / d)
     diamond(ctx, p.x + (spot.x - p.x) * f, p.z + (spot.z - p.z) * f, color, 5.5)
   }
@@ -131,7 +169,7 @@ export function overview(canvas, p) {
   ctx.translate(610, 438)
   ctx.save()
   ctx.rotate(-PI / 2)
-  land(ctx, -150, 460, 190)
+  land(ctx)
   ctx.restore()
   for (const [spot, color] of markers) diamond(ctx, spot.z, -spot.x, color, 8)
   const label = (pt, title, detail, dx, dy) => {
@@ -148,6 +186,17 @@ export function overview(canvas, p) {
     ctx.font = '600 20px "DM Sans"'
     ctx.fillText(detail, x, y + 25)
     ctx.restore()
+  }
+  for (const [place, name] of [
+    [memorial, 'HMH-463 Memorial'],
+    [school, 'Surf school'],
+  ]) {
+    ctx.fillStyle = '#f9eed5'
+    ctx.beginPath()
+    ctx.arc(place.z, -place.x, 3.8, 0, PI * 2)
+    ctx.fill()
+    ctx.font = '700 18px "DM Sans"'
+    ctx.fillText(name, place.z + 10, -place.x + 8)
   }
   const metres = (spot) => Math.round(distance(p.beach, spot)) + ' m · '
   label(outside, 'Outer reef', metres(outside) + (p.bigDay ? '15 ft' : '6–7 ft'), 20, -3)
@@ -168,8 +217,14 @@ export function overview(canvas, p) {
     ctx.fill()
     ctx.stroke()
   }
-  label(launch, 'Point beach', p.beach === launch ? 'Launch' : '', 23, -10)
-  label(kahalewai, 'Kahalewai Pl', p.beach === kahalewai ? 'Launch' : '', -15, 47)
+  ctx.beginPath()
+  ctx.moveTo(launch.z + 7, -launch.x - 6)
+  ctx.lineTo(launch.z + 31, -launch.x - 39)
+  ctx.strokeStyle = '#fff'
+  ctx.lineWidth = 2
+  ctx.stroke()
+  label(launch, 'Point beach', p.beach === launch ? 'Launch' : '', 37, -57)
+  label(kahalewai, 'Kahalewai Pl', p.beach === kahalewai ? 'Launch' : '', -24, 64)
   ctx.fillStyle = 'white'
   ctx.strokeStyle = 'white'
   ctx.font = '800 20px "DM Sans"'

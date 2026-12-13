@@ -1,11 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3, Euler, Line3 } from 'three'
+import { inside } from '../src/bay.js'
 import { start, update, pivot } from '../src/surf.js'
 import { paddlePose, solveElbow, paddleLength } from '../src/paddle.js'
 
 const dt = 1 / 90
-const afloat = () => ({ ...start(), x: 0, wet: 1, mode: 'paddle', z: -43 })
+const afloat = () => start(true, inside)
 const distance = (a, b, h) =>
   new Line3(a, b).closestPointToPoint(h, true, new Vector3()).distanceTo(h)
 
@@ -52,7 +53,7 @@ test('a tap released before planting generates no force, a longer hold immerses 
     assert.equal(p.yaw, 0)
     for (let i = 0; i < 32; i++) update(p, { [key]: true }, dt)
     assert.ok(p.paddle.depth > 0.15 && p.power > 0)
-    assert.equal(Math.sign(p.paddle.blade.x), p.paddle.side)
+    assert.equal(Math.sign(p.paddle.blade.x - p.x), p.paddle.side)
     update(p, {}, dt)
     assert.equal(p.power, 0)
     assert.equal(p.paddle.contact, 0)

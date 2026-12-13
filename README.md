@@ -1,6 +1,14 @@
 # Puaʻena Point
 
-A third-person stand-up paddle surfing game built with Three.js and Vite. Surf with a simulated lineup or practice alone. The default Point beach launch is a playable sandy opening directly east of HMH. The original launch at the end of Kahalewai Pl remains available in the pause menu. The north-up map reference has a 500 ft (152.4 m) bar spanning about 212 pixels. The shoreline in `src/bay.js` uses that scale, with small inlets smoothed. The landmarks and breaks are estimates from the screenshot and the player's description. There is no live weather or surveyed reef data.
+A third-person stand-up paddle surfing game built with Three.js and Vite. Surf with a simulated lineup or practice alone. The default Point beach launch is a playable sandy opening directly east of HMH. The original launch at the end of Kahalewai Pl remains available in the pause menu. Distances in the game are in metres.
+
+The low-poly coast draws on [aerial and beach views of Puaʻena Point](https://www.jordanoutside.com/puaena-point-beach-park-oahu-hawaii) and [photos from under the ironwoods](https://www.lotsafunmaps.com/Oahu/Puaena_Point_Beach_Park_Haleiwa.html). The trees leave an opening near HMH for gameplay. The reef colors, rock shelves, waterfront buildings and distant skyline are artistic approximations. The underwater patches are visual cues only and leave the paddle routes open.
+
+## Matching the bay
+
+The 1670 × 1588 satellite screenshot has a 500 ft (152.4 m) bar spanning 212 pixels. The 1338 × 1242 park map shares the same north-up orientation. Matching the memorial, surf school, Maeaea and harbor pins gives an approximate scale of 0.761 m per pixel on the park map. Both references share an origin at the sandy Kahalewai entry. The coast follows the park map and continues onto the satellite trace beyond its edges. Short stretches obscured by labels are interpolated. The breaks are estimates based on the player's description.
+
+The chart draws the polyline in `src/bay.js` directly. A one-metre grid records the distance to the nearest shore, positive in water and negative inland. The beach mesh, surf, foam, sound and board collisions use those same samples. This preserves the sheltered water behind the Kahalewai spit. The game has no live weather or surveyed reef data.
 
 ## Play locally
 
@@ -39,9 +47,9 @@ Press **Esc** for a north-up chart, the swell selector, and practice starts. The
 | --- | ---: | --- |
 | Exposed rock off Maeaea | 198 m | 1–2 ft |
 | Gold diamond by the HMH label | 151 m | 10 ft |
-| Cyan diamond around the bend | 295 m | 15 ft |
+| Cyan diamond around the bend | 296 m | 15 ft |
 
-From Point beach, paddle west to gold, then northwest toward cyan to get around the point. For small practice waves select **Kahalewai Pl** and paddle 62 m to the orange diamond. The car-sized rock is solid. Leave room to pass it, especially when surfing.
+From Point beach, paddle west to gold, then northwest toward cyan to get around the point. For small practice waves select **Kahalewai Pl** and paddle about 70 m southwest to the orange diamond. The car-sized rock is solid. Leave room to pass it, especially when surfing.
 
 **Big day** is the default. Wave faces average 10 ft at HMH and 15 ft at the outer reef, with a stronger wave every sixth crest outside. Choose **Good day** for 5–6 ft at HMH and 6–7 ft outside. The rock and launch stay sheltered in both conditions. A yellow crest line marks a big set and orange segments show the breaking lip. The falling lip and heavy whitewater knock you off whether you are paddling or surfing.
 

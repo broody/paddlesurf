@@ -75,7 +75,7 @@ test('a small wave needs speed, a recent deep pull and alignment with the local 
     p.v = problem === 'slow' ? 1.5 : 3.6
     p.paddle.lastPull = p.t
     if (problem !== 'short') p.paddle.lastFull = p.t
-    if (problem === 'angle') p.yaw -= 0.28
+    if (problem === 'angle') p.yaw -= takeoff(p).error + 0.36
     assert.ok(takeoff(p).window)
     update(p, {}, dt)
     assert.equal(p.mode, problem === 'none' ? 'ride' : 'paddle')

@@ -1,6 +1,6 @@
 import './style.css'
 import * as T from 'three'
-import { kahalewai, hmh, outside, inside, rock, shore, distance } from './bay.js'
+import { kahalewai, hmh, outside, inside, rock, seaDistance, distance } from './bay.js'
 import { map, overview } from './chart.js'
 import { land } from './land.js'
 import { ocean } from './ocean.js'
@@ -68,7 +68,7 @@ sun.shadow.bias = -0.00015
 scene.add(sun, sun.target, new T.HemisphereLight(0xfffaff, 0xffd5a5, 1.66))
 const wakes = wakeMap()
 const sea = ocean(scene, wakes)
-land(scene)
+const wind = land(scene)
 const player = rider(scene)
 const drawSurfers = surferView(scene)
 let lineup = createLineup()
@@ -187,7 +187,7 @@ $('#pause').onclick = $('#help').onclick = $('#continue').onclick = pause
 function restart(spot) {
   p = start(p.bigDay, spot)
   lineup = createLineup($('#crowd').value)
-  heading = p.wet ? 0 : 0.275
+  heading = p.yaw + (p.wet ? 0 : 0.275)
   eyeY = p.wet ? surface(p.x, p.z, p.t, p.bigDay) + 3.08 : 2.61
   menu.close()
 }
@@ -293,7 +293,7 @@ function hud() {
   ribbon.style.transform = 'translateX(' + (-angle(heading) * 468) / PI + 'px)'
   const walk = p.mode === 'walk',
     ride = p.mode === 'ride',
-    dist = shore(p.x) - p.z
+    dist = seaDistance(p.x, p.z)
   const sec = eta(p)
   const away = cos(p.yaw) > 0.2
   const lineupDistance = Math.round(distance(p, inside))
@@ -450,13 +450,14 @@ function draw(dt) {
   player(p, afloat)
   wakes.draw(p)
   sea(p)
+  wind(p.t)
   splash(p)
   const follow = 1 - Math.exp(-dt * 5)
   if (!drag) {
     orbit *= 1 - follow
     pitch *= 1 - follow
   }
-  const depth = shore(p.x) - p.z
+  const depth = seaDistance(p.x, p.z)
   const boarding = (1 - smooth(0.16, 1, p.wet)) * smooth(-3.2, 0.5, depth)
   const intro = 0.275 * smooth(0.3, 6, -depth) * (1 - p.wet) + 0.62 * boarding
   const carve = p.mode === 'ride' ? clamp(angle(p.yaw - PI), -1.3, 1.3) * 0.51 : 0

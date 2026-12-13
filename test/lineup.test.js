@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createLineup, updateLineup, catchChance } from '../src/lineup.js'
 import { start, crest, speed, update } from '../src/surf.js'
-import { hmh, shore } from '../src/bay.js'
+import { hmh, seaDistance } from '../src/bay.js'
 
 const dt = 1 / 90
 function random(seed) {
@@ -41,7 +41,7 @@ test('solo leaves the player untouched and crowd levels place finite surfers', (
     assert.equal(group.surfers.length, count)
     for (const a of group.surfers) {
       assert.ok(Number.isFinite(a.x + a.z + a.home.x + a.home.z))
-      assert.ok(a.mode === 'walk' || a.z < shore(a.x))
+      assert.ok(a.mode === 'walk' || seaDistance(a.x, a.z) > 0)
     }
   }
 })

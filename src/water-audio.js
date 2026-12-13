@@ -1,4 +1,4 @@
-import { shore } from './bay.js'
+import { seaDistance } from './bay.js'
 import { breakingWaveAt, clamp, eta, faceHeight, nextWave, remount, smooth } from './surf.js'
 
 // A short impact with a low, turbulent body, then a scattering of
@@ -128,7 +128,7 @@ export function waterAudio(ctx) {
     const seconds = eta(p, wave)
     const size = faceHeight(p.x, p.z, wave, p.bigDay)
     const peak = Math.exp(-((seconds / 1.26) ** 2))
-    const near = 1 - smooth(0, 27, shore(p.x) - p.z)
+    const near = 1 - smooth(0, 27, seaDistance(p.x, p.z))
     const wall = breakingWaveAt(p.x, p.z, p.t, p.bigDay)
     const crash = (wall?.crash ?? 0) + 0.4 * (wall?.curl ?? 0)
     const wash = near * (0.5 + 0.5 * Math.cos(p.t * 1.257 + 0.38))

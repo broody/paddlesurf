@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { shore } from './bay.js'
+import { seaDistance } from './bay.js'
 import { boardOffset } from './board.js'
 import { clamp, cos, mix, sin, smooth, PI, remount } from './surf.js'
 
@@ -10,7 +10,7 @@ const arc = (t) => sin(PI * t)
 // After push-off the board glides independently of the walking animation.
 export function launchPose(p, waterline) {
   const w = p.wet
-  const depth = shore(p.x) - p.z
+  const depth = seaDistance(p.x, p.z)
   const lower = w ? 1 : smooth(-0.88, 1.3, depth)
   const bend = lower * (1 - smooth(0.1, 0.98, w))
   const gait = clamp(Math.abs(p.v) / 1.8) * (w ? 0 : 1 - smooth(-0.3, 1.3, depth))

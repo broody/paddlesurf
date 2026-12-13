@@ -8,6 +8,8 @@ import {
   rock,
   launch,
   roadEnd,
+  roads,
+  seaDistance,
   hmh,
   outside,
   distance,
@@ -36,7 +38,9 @@ const arrival = (x, z, i) => (z - crest(x, 0, i)) / speed
 test('the original Kahalewai Pl beach and new point launch use the same map scale', () => {
   assert.ok(Math.abs(distance(fromMap(1430, 1580), fromMap(1642, 1580)) - 152.4) < 0.001)
   assert.equal(shore(launch.x), launch.z)
-  assert.ok(distance(start(true, kahalewai), roadEnd) < 20)
+  const trail = roads.find((r) => r.trail).points
+  assert.ok(distance(start(true, kahalewai), trail.at(-1)) < 7)
+  assert.equal(Math.round(distance(kahalewai, roadEnd)), 50)
   assert.equal(Math.round(distance(kahalewai, rock)), 190)
   assert.equal(Math.round(distance(kahalewai, hmh)), 450)
   assert.equal(Math.round(distance(kahalewai, outside)), 613)
@@ -89,7 +93,7 @@ test('paddling through the shallows at both coves keeps forward motion', () => {
   for (const [x, z, direction, seconds] of [
     [211, -258, -1, 1.5],
     [169, -268, 1, 2.4],
-    [10, -55, 1, 1],
+    [-17, -55, 1, 1],
   ]) {
     const p = start(true, { x, z })
     p.v = 3
@@ -107,7 +111,7 @@ test('grazing the shoreline lets the board slide along it and turn back out', ()
   p.yaw = Math.PI / 2 + 0.24
   for (let i = 0; i < 270; i++) {
     update(p, paddle(p), dt)
-    assert.ok(p.z < shore(p.x))
+    assert.ok(seaDistance(p.x, p.z) > 0)
   }
   assert.ok(p.x > 221)
   assert.equal(p.mode, 'paddle')

@@ -1,4 +1,14 @@
-import { bounds, launch, nearestBeach, rock, hmh, outside, shore, beachFactor } from './bay.js'
+import {
+  bounds,
+  launch,
+  nearestBeach,
+  rock,
+  hmh,
+  outside,
+  shore,
+  seaDistance,
+  clearShore,
+} from './bay.js'
 import { Euler, Quaternion, Vector3 } from 'three'
 import { boardLength, deckSamples } from './board.js'
 import { newPaddle, advancePaddle, bladeContact, recordPull, rhythmBonus } from './paddle.js'
@@ -12,7 +22,7 @@ export function smooth(l, h, x) {
 }
 export const angle = (x) => Math.atan2(sin(x), cos(x))
 export const sand = (x, z) =>
-  (z - shore(x)) * 0.074 * beachFactor(x) + 0.025 * sin(x * 1.6 + z) * smooth(0, 5, z)
+  -seaDistance(x, z) * 0.074 + 0.025 * sin(x * 1.6 + z) * smooth(0, 5, z)
 export const bend = (x) => 0.103 * x + 1.35 * sin(0.095 * x)
 export const period = 10,
   speed = 5.8,
@@ -74,7 +84,7 @@ export function breakingWaveAt(x, z, t, bigDay = true) {
 export function surface(x, z, t, bigDay = true) {
   const i = Math.round((speed * t + bend(x) + waveOrigin - z) / spacing)
   const d = z - crest(x, t, i)
-  const dist = shore(x) - z
+  const dist = seaDistance(x, z)
   const outer = outerEnergy(x, z - d)
   const w = mix(4.2, 3.65 + 1.5 * (1 - smooth(-5, 0, d)), outer)
   const peak = exp(-((d / w) ** 2))
@@ -139,11 +149,11 @@ export function startOutside(bigDay = true) {
 export function start(bigDay = true, spot = launch) {
   return {
     bigDay,
-    x: spot.x,
-    z: spot.z + (spot.beach ? 6 : 0),
+    x: spot.x - (spot.beach ? 6 * sin(spot.yaw || 0) : 0),
+    z: spot.z + (spot.beach ? 6 * cos(spot.yaw || 0) : 0),
     beach: spot.beach ? spot : launch,
     t: 0,
-    yaw: 0,
+    yaw: spot.yaw || 0,
     v: 0,
     turn: 0,
     mode: spot.beach ? 'walk' : 'paddle',
@@ -245,37 +255,6 @@ export function pivot(p) {
   p.pivot = true
   p.pivotStarted = false
   p.spinDirection = Math.sign(angle(p.spin - p.yaw))
-}
-
-// Only the actual waterline can stop the board. Find the closest point on
-// the half-metre shoreline segments within reach of the nose or tail.
-function slideAlongShore(p) {
-  const radius = boardLength / 2
-  let nearest = radius * radius
-  let nx = 0,
-    nz = 0
-  for (let x = Math.floor((p.x - radius) * 2) / 2; x < p.x + radius; x += 0.5) {
-    const z = shore(x)
-    const rise = shore(x + 0.5) - z
-    const f = clamp(((p.x - x) * 0.5 + (p.z - z) * rise) / (0.25 + rise * rise))
-    const dx = p.x - x - f * 0.5
-    const dz = p.z - z - f * rise
-    const squared = dx * dx + dz * dz
-    if (squared < nearest) {
-      nearest = squared
-      nx = dx
-      nz = dz
-    }
-  }
-  if (nearest >= radius * radius) return false
-  // Remove just the shoreward component, retaining motion along the beach.
-  const distance = Math.sqrt(nearest)
-  if (distance > 0) {
-    p.x += nx * (radius / distance - 1)
-    p.z += nz * (radius / distance - 1)
-  }
-  if (p.mode === 'ride') endRide(p)
-  return true
 }
 
 // Predict the meeting point using both the paddler's speed and the swell's.
@@ -501,7 +480,7 @@ function moveBoard(p, k, dt) {
   }
   p.lean = mix(p.lean, p.turn, 1 - exp(-dt * 5))
   const forward = -cos(p.yaw)
-  const dist = shore(p.x) - p.z
+  const dist = seaDistance(p.x, p.z)
   const oldX = p.x,
     oldZ = p.z
   if (walking) {
@@ -595,13 +574,15 @@ function moveBoard(p, k, dt) {
   }
 
   const beach = nearestBeach(p.x)
+  const south = beach.x - (beach === launch ? 13 : 39)
+  const north = beach.x + (beach === launch ? 7 : 4)
   if (walking) {
-    p.x = clamp(p.x, beach.x - 13, beach.x + 7)
+    p.x = clamp(p.x, south, north)
     p.z = min(p.z, max(beach.z + 8, shore(p.x) + 6))
     return
   }
   const touching = keepAfloat(p)
-  const landing = p.x >= beach.x - 13 && p.x <= beach.x + 7
+  const landing = p.x >= south && p.x <= north && abs(p.z - shore(p.x)) < 4
   if (touching && landing && forward > 0.4 && !p.recovery) {
     p.mode = 'walk'
     p.beach = beach
@@ -623,7 +604,8 @@ function keepAfloat(p) {
     p.v = 0
   }
   p.x = clamp(p.x, bounds.south, bounds.north)
-  const touching = slideAlongShore(p)
-  p.z = clamp(p.z, bounds.west, shore(p.x) - boardLength / 2)
+  const touching = clearShore(p, boardLength / 2)
+  if (touching && p.mode === 'ride') endRide(p)
+  p.z = max(p.z, bounds.west)
   return touching
 }

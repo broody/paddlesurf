@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { distance, shore } from './bay.js'
+import { distance, seaDistance } from './bay.js'
 import { mix, sand, smooth, surface } from './surf.js'
 import { crowds } from './lineup.js'
 import { surferArm, surferPose } from './surfer-pose.js'
@@ -385,7 +385,7 @@ export function surferView(scene) {
       const dx = sin(a.yaw),
         dz = -cos(a.yaw)
       const water = (f, s = 0) => surface(a.x + dx * f - dz * s, a.z + dz * f + dx * s, t, bigDay)
-      const depth = a.z - shore(a.x)
+      const depth = -seaDistance(a.x, a.z)
       const beach = smooth(-1.35, 0.3, depth)
       const pitch = Math.atan((water(1) - water(-1)) / 2) * (1 - beach)
       const roll =
