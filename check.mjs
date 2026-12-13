@@ -26,6 +26,16 @@ try {
   }
   const snap = async (page, name) =>
     page.screenshot({ path: 'test-results/' + name + '.jpg', quality: 92 })
+  const checkGauge = async (page) => {
+    const rail = page.locator('#balance .rail')
+    await rail.waitFor()
+    const box = await rail.boundingBox()
+    const { width, height } = page.viewportSize()
+    assert.ok(box.height > 3 * box.width)
+    assert.ok(box.x > width / 2 && box.x + box.width < width)
+    assert.ok(box.y > 0 && box.y + box.height < height)
+    assert.ok(Math.abs(box.y + box.height / 2 - height / 2) < height * 0.25)
+  }
   const musicPlaying = (page) =>
     page.waitForFunction(
       () => {
@@ -64,7 +74,17 @@ try {
   await phone.locator('#pause').tap()
   await phone.locator('#rock').tap()
   await phone.locator('[data-key=frontRight]').waitFor()
+  await checkGauge(phone)
   await snap(phone, 'mobile-paddling')
+  await phone.locator('#pause').tap()
+  await phone.uncheck('#gauges')
+  await phone.locator('#continue').tap()
+  await phone.locator('#balance').waitFor({ state: 'hidden' })
+  assert.ok(await phone.locator('[data-key=frontRight]').isVisible())
+  await snap(phone, 'mobile-ring')
+  await phone.reload()
+  await phone.locator('#pause').tap()
+  assert.equal(await phone.isChecked('#gauges'), false)
   await phone.close()
   const page = await load({ viewport: { width: 1280, height: 800 } })
   const hint = async (label) => {
@@ -81,6 +101,12 @@ try {
   await page.click('#pause')
   await page.click('#hmh')
   await hint('HMH')
+  await checkGauge(page)
+  await page.keyboard.press('b')
+  await page.locator('#balance').waitFor({ state: 'hidden' })
+  assert.equal(await page.isChecked('#gauges'), false)
+  await page.keyboard.press('b')
+  await checkGauge(page)
   await page.waitForTimeout(1700)
   await snap(page, 'lineup')
   await page.click('#pause')

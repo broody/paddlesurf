@@ -68,19 +68,22 @@
       </nav>
       <div id="map"><canvas width="360" height="360"></canvas><span>N</span></div>
       <div id="hint"></div>
-      <div id="stats">
-        <div id="balance" hidden aria-label="Center of gravity">
-          <div class="ends">
-            <span><b>S</b> Tail</span><span id="phase">Balance</span><span>Nose <b>W</b></span>
-          </div>
+      <div id="balance" hidden aria-label="Balance and stroke gauges">
+        <div id="phase">Balance</div>
+        <div class="trim">
+          <div class="end"><b>W</b> Nose</div>
           <div class="rail"><span></span><i></i></div>
+          <div class="end"><b>S</b> Tail</div>
+        </div>
+        <div class="strokes">
           <div id="pull"><span></span><strong></strong></div>
-          <div id="rhythm" hidden>
-            <span>Rhythm</span>
+          <div id="rhythm" hidden aria-label="Stroke rhythm">
             <i></i><i></i><i></i>
             <b></b><strong></strong>
           </div>
         </div>
+      </div>
+      <div id="stats">
         <div id="reading"></div>
         <button id="help">
           <svg viewBox="0 0 24 24">
@@ -127,6 +130,10 @@
             green band with your weight. Ease forward for speed, then step back as a steep wave
             lifts the tail. Orange warns of a fall.
           </div>
+          <label class="coach">
+            <input type="checkbox" checked id="gauges" /> Show rider gauges
+            <kbd>B</kbd>
+          </label>
           <label class="coach"
             ><input type="checkbox" checked id="coach" /> Show coaching tips</label
           >

@@ -220,36 +220,39 @@ kbd {
   justify-items: end;
   gap: 12px;
 }
+/* The center of the board follows the surfer. The stroke readout hangs
+   below it so changing stance or dropping into a ride never moves the rail. */
 #balance {
-  width: 218px;
-  padding: 9px 14px 14px;
-  border-radius: 16px;
-  background: #062c3acc;
-  box-shadow: 0 3px 14px #00242c33;
-}
-.ends {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
+  --length: clamp(94px, 17vh, 154px);
+  --foot: 96px;
+  position: absolute;
+  width: 84px;
+  left: min(var(--x), 100% - 52px);
+  top: clamp(64px + var(--length) * 0.5, var(--y), 100% - var(--length) * 0.5 - var(--foot) - 94px);
+  transform: translate(-50%, -50%);
+  text-align: center;
   font-size: 10px;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
   font-weight: 800;
+  filter: drop-shadow(0 2px 3px #00242c42);
 }
-.rail {
-  position: relative;
-  border-radius: 22% 64% 64% 22% / 50%;
-  height: 19px;
-  border: 1px solid #fff9;
-  background: linear-gradient(
-    to right,
-    #ff7138 calc(50% - var(--safe)),
-    #ffffff30 calc(50% - var(--safe)),
-    #ffffff30 calc(50% + var(--safe)),
-    #ff7138 calc(50% + var(--safe))
-  );
+#balance:has(#pull[hidden]) {
+  --foot: 32px;
+}
+#phase,
+.strokes {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #042939da;
+  border-radius: 12px;
 }
 #phase {
+  bottom: calc(100% + 4px);
+  white-space: nowrap;
+  padding: 5px 10px;
   color: #ffda92;
 }
 .on-target #phase {
@@ -258,29 +261,58 @@ kbd {
 .danger #phase {
   color: #ff9465;
 }
-.rail span {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: var(--target);
-  width: var(--band);
-  transform: translateX(-50%);
-  background: #62d7c6;
-  border-radius: 4px;
+.trim {
+  width: max-content;
+  margin: auto;
+  padding: 6px;
+  border-radius: 22px;
+  background: #042939b8;
 }
+.end {
+  font-size: 9px;
+  letter-spacing: 0.04em;
+}
+.end b {
+  color: #81ece0;
+}
+.rail {
+  position: relative;
+  margin: 4px auto;
+  border-radius: 50% 50% 50% 50% / 25% 25% 11% 11%;
+  width: 21px;
+  height: var(--length);
+  border: 1px solid #fff9;
+  background: linear-gradient(
+    to top,
+    #ff7138 calc(50% - var(--safe)),
+    #ffffff30 calc(50% - var(--safe)),
+    #ffffff30 calc(50% + var(--safe)),
+    #ff7138 calc(50% + var(--safe))
+  );
+}
+.rail span,
 .rail::before,
 .rail i {
-  content: '';
   position: absolute;
-  top: 50%;
   left: 50%;
-  width: 2px;
-  height: 9px;
-  background: white;
-  transform: translate(-50%, -50%);
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+}
+.rail span {
+  width: 100%;
+  bottom: var(--target);
+  height: var(--band);
+  background: #62d7c6;
+  border-radius: 3px;
+}
+.rail::before {
+  content: '';
+  width: 29px;
+  height: 2px;
+  background: #ffffff9e;
 }
 .rail i {
-  left: var(--weight);
+  bottom: var(--weight);
   background: #ffda92;
   height: 13px;
   width: 13px;
@@ -295,21 +327,21 @@ kbd {
   border-color: white;
   box-shadow: 0 0 7px #c62a00;
 }
-#pull:not([hidden]) {
-  margin-top: 10px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+.strokes {
+  top: calc(100% + 5px);
+  width: 100%;
+  padding: 8px 8px 6px;
+}
+.strokes:has(#pull[hidden]) {
+  display: none;
 }
 #pull span {
-  flex: 1;
+  display: block;
   background: #ffffff40;
   height: 5px;
   border-radius: 8px;
   overflow: hidden;
+  margin-bottom: 5px;
 }
 #pull span:before {
   content: '';
@@ -324,19 +356,14 @@ kbd {
 #rhythm:not([hidden]) {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 3px;
-  margin-top: 7px;
-  font-size: 10px;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-#rhythm span {
-  margin-right: 3px;
-  letter-spacing: 0.06em;
+  margin-top: 5px;
 }
 #rhythm i {
   width: 7px;
-  height: 10px;
+  height: 9px;
   transform: skew(-18deg);
   border-radius: 2px;
   background: #ffffff40;
@@ -346,11 +373,13 @@ kbd {
 }
 #rhythm b {
   color: #7bffdb;
-  margin-left: 2px;
 }
 #rhythm strong {
-  margin-left: auto;
+  width: 100%;
   color: #ffda92;
+}
+#rhythm :empty:not(i) {
+  display: none;
 }
 #reading {
   font-size: 17px;
@@ -700,14 +729,9 @@ dialog button {
 }
 @media (max-width: 780px) {
   #balance {
-    width: 152px;
-    padding: 8px 10px 10px;
-  }
-  .ends, #rhythm:not([hidden]) {
+    width: 76px;
     font-size: 9px;
-  }
-  .ends {
-    margin-bottom: 5px;
+    --length: clamp(78px, 14vh, 122px);
   }
   #touch {
     left: 6px;
@@ -741,12 +765,16 @@ dialog button {
     display: none;
   }
 }
-.ends b {
-  color: #81ece0;
-}
 @media (pointer: coarse) {
-  .ends b {
+  .end b, .coach kbd {
     display: none;
+  }
+}
+@media (max-height: 520px) {
+  #balance {
+    --length: 72px;
+    font-size: 9px;
+    top: clamp(114px, var(--y), 100% - var(--foot) - 91px);
   }
 }
 @media (pointer: coarse) and (max-width: 680px) and (min-height: 521px) {

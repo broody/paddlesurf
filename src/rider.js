@@ -245,7 +245,6 @@ export function rider(scene) {
         side: T.DoubleSide,
       }),
     )
-    ring.rotation.x = -PI / 2
     ring.renderOrder = 10 + marker.children.length
     marker.add(ring)
   }
@@ -443,7 +442,7 @@ export function rider(scene) {
   const upright = new T.Quaternion().setFromUnitVectors(Y, V(-0.09, 0.98, -0.19).normalize())
   const handleGrip = new T.Quaternion().setFromEuler(new T.Euler(PI / 2, -PI / 2, 0, 'YXZ'))
   const local = (object, v) => v.applyQuaternion(object.quaternion).add(object.position)
-  return (p, afloat, guide) => {
+  return (p, afloat, guide, ringCamera) => {
     const w = p.wet,
       walk = 1 - w
     const pose = paddlePose(p, p.stance.brace)
@@ -454,15 +453,27 @@ export function rider(scene) {
     const tuckUnder = smooth(0.18, 0.93, lip?.curl ?? 0)
     const stance = stancePose(p, afloat.rotation, weight, tuckUnder)
     const surf = stance.surf
+    root.position.set(p.x, mix(sand(p.x, p.z), afloat.height, w), p.z)
+    root.rotation.copy(afloat.rotation)
     marker.visible = w === 1 && !p.recovery
     if (marker.visible) {
       marker.position.set(stance.hip.x, 0.046, -0.5 * guide.weight)
-      marker.children[2].material.color.setHex(
-        guide.danger ? 0xff6725 : guide.onTarget ? 0x69ffdf : 0xffcd56,
-      )
+      const dot = marker.children[2]
+      dot.material.color.setHex(guide.danger ? 0xff6725 : guide.onTarget ? 0x69ffdf : 0xffcd56)
+      // In ring-only mode a flat ring nearly disappears in the side view.
+      // Keep its center on the deck but make its face readable at any angle.
+      if (ringCamera) {
+        marker.quaternion.copy(root.quaternion).invert().multiply(ringCamera.quaternion)
+        marker.scale.setScalar(1.22)
+        dot.scale.setScalar(0.82)
+        dot.position.y = 0.035 * clamp((guide.weight - guide.target) / guide.width, -1, 1)
+      } else {
+        marker.rotation.set(-PI / 2, 0, 0)
+        marker.scale.setScalar(1)
+        dot.scale.setScalar(1)
+        dot.position.y = 0
+      }
     }
-    root.position.set(p.x, mix(sand(p.x, p.z), afloat.height, w), p.z)
-    root.rotation.copy(afloat.rotation)
     const launch = w < 1 ? launchPose(p, afloat.height - root.position.y) : null
     const recovery = p.recovery ? recoveryPose(p, stance) : null
     const r = p.recovery

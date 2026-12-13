@@ -82,6 +82,20 @@ let p = start(),
   eyeY = 2.61
 const menu = $('#menu')
 const coarse = matchMedia('(pointer:coarse)')
+const gauges = $('#gauges')
+const gaugeKey = 'puaena.riderGauges'
+try {
+  gauges.checked = localStorage.getItem(gaugeKey) !== 'off'
+} catch {
+  // Keep the default when browser storage is disabled.
+}
+gauges.onchange = () => {
+  try {
+    localStorage.setItem(gaugeKey, gauges.checked ? 'on' : 'off')
+  } catch {
+    // The checkbox still controls the current session.
+  }
+}
 // Start on a gameplay gesture and preserve the player's choice across
 // restarts. The surf's AudioContext can be suspended independently.
 const music = $('#background')
@@ -223,6 +237,7 @@ window.addEventListener('keydown', (e) => {
     if (!e.repeat) pause()
   }
   if (menu.open) return
+  if (e.code === 'KeyB' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) gauges.click()
   if (keys[e.code] || e.code === 'Space') startAudio()
   if (e.code === 'Space') {
     e.preventDefault()
@@ -288,7 +303,8 @@ for (let i = -54; i <= 54; i++) {
   ribbon.appendChild(tick)
 }
 let lastHint, lastRead
-function hud(wave, swell, guide) {
+const anchor = new T.Vector3()
+function hud(wave, swell, guide, deckHeight) {
   map(ctx, p, lineup.surfers)
   ribbon.style.transform = 'translateX(' + (-angle(heading) * 468) / PI + 'px)'
   const walk = p.mode === 'walk',
@@ -302,8 +318,17 @@ function hud(wave, swell, guide) {
   const { weight, limit, target, width, phase, danger, onTarget } = guide
   const pulls = key('Q') + key('E')
   const balance = $('#balance')
-  balance.hidden = p.wet < 1 || !!p.recovery
+  balance.hidden = !gauges.checked || p.wet < 1 || !!p.recovery
   if (!balance.hidden) {
+    // Project the mid-body height over the hull so individual steps and
+    // paddle strokes do not shake the gauge. Leave room for a broadside board.
+    anchor.set(p.x, deckHeight + 0.9, p.z).project(camera)
+    const broadside = Math.abs(sin(heading - p.yaw))
+    const offset = innerHeight * (0.17 + 0.1 * broadside)
+    const x = ((1 + anchor.x) * innerWidth) / 2 + offset
+    const y = ((1 - anchor.y) * innerHeight) / 2
+    balance.style.setProperty('--x', Math.round(x) + 'px')
+    balance.style.setProperty('--y', Math.round(y) + 'px')
     balance.style.setProperty('--weight', 50 + clamp(weight, -1.2, 1.2) * 37 + '%')
     balance.style.setProperty('--safe', 37 * limit + '%')
     balance.style.setProperty('--target', 50 + 37 * target + '%')
@@ -311,7 +336,7 @@ function hud(wave, swell, guide) {
     balance.classList.toggle('danger', danger)
     balance.classList.toggle('on-target', onTarget)
     const phaseLabel = $('#phase')
-    const cue = onTarget ? phase : weight > target ? '‹ ' + phase : phase + ' ›'
+    const cue = onTarget ? phase : weight > target ? '↓ ' + phase : '↑ ' + phase
     if (phaseLabel.textContent !== cue) phaseLabel.textContent = cue
     const a = p.paddle
     const pull = $('#pull')
@@ -464,7 +489,6 @@ function draw(dt) {
   const wave = takeoff(p)
   const swell = incomingSwell(p)
   const guide = balanceGuide(p, wave, swell)
-  player(p, afloat, guide)
   wakes.draw(p)
   sea(p)
   wind(p.t)
@@ -542,13 +566,14 @@ function draw(dt) {
     -p.lean * p.wet * 0.046,
     'YXZ',
   )
+  player(p, afloat, guide, gauges.checked ? null : camera)
   sun.position.set(p.x - 21, 26, p.z - 14)
   sun.target.position.set(p.x, 0, p.z)
   drawSurfers(lineup, p, camera, $('#swearing').checked)
   calls()
   if (effectsOn && audio?.state === 'running')
     mixWater(p, audio.currentTime, lineup.surfers, heading)
-  hud(wave, swell, guide)
+  hud(wave, swell, guide, afloat.height)
   renderer.render(scene, camera)
 }
 let last = performance.now(),
