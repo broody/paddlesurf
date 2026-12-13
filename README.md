@@ -1,0 +1,43 @@
+# Puaʻena Point
+
+A solo, third-person stand-up paddle surfing game built with Three.js and Vite. The default Point beach launch is a playable sandy opening directly east of HMH. The original launch at the end of Kahalewai Pl remains available in the pause menu. The north-up map reference has a 500 ft (152.4 m) bar spanning about 212 pixels. The shoreline in `src/bay.js` uses that scale, with small inlets smoothed. The landmarks and breaks are estimates from the screenshot and the player's description. There is no live weather or surveyed reef data.
+
+## Play locally
+
+Use Node.js 22.12 or newer. Run `npm ci` and `npm run dev`, then open the local address Vite prints. The browser needs WebGL 2.
+
+1. **Launch.** Hold **W** to walk into the shallows. The rider lowers the board and steps on. Release the walking key before adjusting your stance.
+2. **Paddle.** Alternate **Q** (left) and **E** (right). Hold through the reach until the stroke bar fills, then release and switch. Each press gives one pull. As you alternate sides, the rider swings the blade ahead of the board and slides his hands along the shaft. If you stop paddling, he lowers it to rest. Releasing early makes a shorter stroke. A tap before the blade enters the water gives no push.
+3. **Steer.** Use **A / ←** for a wide left sweep that turns the nose right, or **D / →** for the opposite. Shorten the sweep for a small correction. The board coasts between pulls.
+4. **Balance.** **W / ↑** moves your feet toward the nose. **S / ↓** moves them toward the tail. Release to keep your position. The ring on the deck shows your estimated center of gravity. Keep the matching dot in the green zone on the gauge. Speed widens the zone. Slow down or climb a swell with too much weight at one end and you can fall. Press the opposite key to correct.
+5. **Cross swells.** On the way out, press **S** for about a third of a second as a larger swell approaches. Release when the glide cue appears. The rider stays back until you move. Press **W** to center your stance as the nose clears the crest. If you leave your weight forward the nose can dive underwater and throw you off. Small waves in the bay need no special step.
+6. **Catch.** Press **Space** to turn toward shore. Use **Shift** to watch the swell. Point down the wave within about 18° on small waves or 23° on big ones. Start alternating long pulls about 2½ seconds before the crest. If the face is already steep, step back with **S** while making a deep pull. The raised nose lets you catch closer to the crest. Small waves still need speed, and a pitching lip can still knock you off.
+7. **Ride.** The rider steps into a surf stance. Carve with **A / D**. Shift forward to accelerate or back for tighter turns. Move back before the nose pearls. Keep shifting back to slip off the wave. Use **Space** to turn out again or coast to the beach.
+
+On a touchscreen use **Pull L/R**, **Sweep L/R**, **Nose**, **Tail**, and **Turn**. Drag the view to look around. **Esc** or **C** opens the pause menu with session stats, a coaching toggle and restart. Touch controls appear on phones and tablets. The original instrumental “Morning Glide” starts with the first movement input. The music note toggles the track. The speaker independently toggles the wave and paddle effects, which start on your first move. Each blade entry, pull and lift sounds on the side you paddle. Surf builds near a breaking wave and goes muffled underwater. Both audio controls keep their settings through pauses and restarts.
+
+## Exploring the bay
+
+Press **Esc** for a north-up chart, the swell selector, and practice starts. The local minimap faces west with north on the right. Faraway diamonds stay on its rim to show the direction. Chart distances follow your selected launch. The table uses straight-line distances from Point beach.
+
+| Location | Distance | Wave faces |
+| --- | ---: | --- |
+| Exposed rock off Maeaea | 198 m | 1–2 ft |
+| Gold diamond by the HMH label | 151 m | 10 ft |
+| Cyan diamond around the bend | 295 m | 15 ft |
+
+From Point beach, paddle west to gold, then northwest toward cyan to get around the point. For small practice waves select **Kahalewai Pl** and paddle 62 m to the orange diamond. The car-sized rock is solid. Leave room to pass it, especially when surfing.
+
+**Big day** is the default. Wave faces average 10 ft at HMH and 15 ft at the outer reef, with a stronger wave every sixth crest outside. Choose **Good day** for 5–6 ft at HMH and 6–7 ft outside. The rock and launch stay sheltered in both conditions. A yellow crest line marks a big set and orange segments show the breaking lip. The falling lip and heavy whitewater knock you off whether you are paddling or surfing.
+
+Catch the wave facing shore. When the lip starts pitching, hold **D** for about 0.6 seconds and release to ride along the open shoulder. A straight line through the middle puts the rider under the collapsing lip. After a wipeout the rider surfaces beside the board, braces the paddle across the deck, pulls up onto his knees and stands one foot at a time. Recovery is automatic and takes about three seconds. Alternate **Q** and **E** to resume paddling once he stands.
+
+The 9′2″ × 29″ × 4.1″ carbon-epoxy board is a Three.js model based on the player’s board photo. It has a blue laminate, dark rails, a narrow squash tail, three fins, a silver nose medallion and a single diamond-textured traction pad. The rider carries it under the left arm by its center handle with the paddle blade pointing forward.
+
+## Develop and verify
+
+- `npm test` exercises the simulation at a fixed 90 Hz, including stroke timing, stance placement, flat-water falls, wave alignment, 40 takeoff timings, a missed wave, a wipeout, recovery, a second paddle-out, landing, map scale, rock collision, access to both reefs, swell sizes, offshore closeouts and successful escapes.
+- `npm run check` launches a separate local server and Playwright with installed Google Chrome. It checks the phone menu and plays through a desktop ride, restart, practice locations, a big-day offshore takeoff, wipeout and recovery. Screenshots go in `test-results/`.
+- `npm run build` creates the deployable static site in `dist/`.
+
+Stroke timing, grip targets, and two-bone arm animation are in `src/paddle.js`. The rider takes one step at a time in `src/stance.js`, with foot placements for crossing swells, takeoff, trim and carving. The main physics functions live in `src/surf.js`. The two map views live in `src/chart.js`. The ocean vertex shader in `src/ocean.js` mirrors the wave equation. Keep the two in sync when tuning the wave profile. The board samples the water under the nose, tail, rails and center to keep the deck above a steep face. The camera, blade contact and rider use the same floating position. A small correction toward the wave face helps the player stay on a ride while turning. The separate curled mesh in `src/barrels.js` uses the same moving break profile as the collision check. The scenery, character, board and ocean sounds are generated locally. The music loop is bundled with the game.

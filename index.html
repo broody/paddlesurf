@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <link rel="icon" href="data:," />
+    <title>Puaʻena Point • Stand Up Surf</title>
+  </head>
+  <body>
+    <audio id="background" src="/src/assets/morning-glide.mp3" preload="none" loop></audio>
+    <canvas id="game"></canvas>
+    <div id="hud">
+      <div id="spot">
+        <svg viewBox="0 0 64 54" fill="currentColor">
+          <path
+            d="M1 38C15 36 15 8 39 8c14 0 20 9 22 17-11-8-22-5-21 4 1 7 11 11 22 8-7 9-27 8-32-3-3-6 0-13 6-16C21 19 23 43 1 38Z"
+          />
+          <path d="M1 44C17 48 21 37 25 36c9 12 24 11 34 9-19 12-29-2-36 0-9 5-18 4-22-1Z" />
+        </svg>
+        <div>
+          <h1>Puaʻena Point</h1>
+          <div>Haleʻiwa, Oʻahu</div>
+        </div>
+      </div>
+      <div id="compass">
+        <div id="ribbon"></div>
+        <i></i>
+      </div>
+      <nav>
+        <button
+          id="music"
+          title="Background music"
+          aria-label="Background music"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 18V6l11-3v12M9 10l11-3" />
+            <g fill="currentColor" stroke="none">
+              <ellipse cx="6" cy="18.5" rx="4" ry="3" />
+              <ellipse cx="17" cy="15.5" rx="4" ry="3" />
+            </g>
+            <path id="music-off" d="M3 3l18 18" />
+          </svg>
+        </button>
+        <button
+          id="sound"
+          class="audible"
+          title="Waves and paddle"
+          aria-label="Toggle waves and paddle sounds"
+          aria-pressed="true"
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M11 4 5 9H2v6h3l6 5Z" fill="currentColor" stroke="none" />
+            <path id="waves" d="M15 8q4 4 0 8M18 5q7 7 0 14" />
+            <path id="muted" d="m16 10 5 5m0-5-5 5" />
+          </svg>
+        </button>
+        <button id="pause" aria-label="Pause" title="Pause (Esc)">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
+            <rect x="5" y="4" width="5" height="16" rx="1" />
+            <rect x="14" y="4" width="5" height="16" rx="1" />
+          </svg>
+        </button>
+      </nav>
+      <div id="map"><canvas width="360" height="360"></canvas><span>N</span></div>
+      <div id="hint"></div>
+      <div id="stats">
+        <div id="balance" hidden aria-label="Center of gravity">
+          <div class="ends">
+            <span><b>S</b> Tail</span><span>Balance</span><span>Nose <b>W</b></span>
+          </div>
+          <div class="rail"><i></i></div>
+          <div id="pull"><span></span><strong></strong></div>
+        </div>
+        <div id="reading"></div>
+        <button id="help">
+          <svg viewBox="0 0 24 24">
+            <rect x="1" y="5" width="22" height="14" rx="3" />
+            <path
+              d="M5 9h.1m3.3 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M5 12h.1m3.3 0h.1m3.4 0h.1m3.4 0h.1m3.4 0h.1M9 15h6"
+            /></svg
+          >Controls
+        </button>
+      </div>
+      <div id="touch">
+        <button data-key="frontLeft" hidden>Pull L</button>
+        <button data-key="left">‹</button>
+        <button data-key="back">Back</button>
+        <button id="turn" hidden>Turn</button>
+        <button data-key="up">Walk</button>
+        <button data-key="frontRight" hidden>Pull R</button>
+        <button data-key="right">›</button>
+      </div>
+    </div>
+    <dialog id="menu">
+      <div class="session">
+        <section>
+          <h2>Session paused</h2>
+          <div id="record"></div>
+          <div class="guide">
+            <p><span>Walk on the beach</span><kbd>W</kbd></p>
+            <p><span>Forward pull · left / right</span><kbd>Q</kbd><kbd>E</kbd></p>
+            <p><span>Wide sweep / carve on wave</span><kbd>A</kbd><kbd>D</kbd></p>
+            <p><span>Shift toward nose / tail</span><kbd>W</kbd><kbd>S</kbd></p>
+            <p><span>Turn toward shore or sea</span><kbd>Space</kbd></p>
+            <p><span>Look back</span><kbd>Shift</kbd></p>
+            <p><span>Look around</span><kbd>Drag</kbd></p>
+          </div>
+          <div class="touchGuide">
+            Walk into the water. Alternate Pull L and Pull R. Sweep to turn or carve on a wave. Nose
+            and Tail move your feet. Drag to look around.
+          </div>
+          <div class="tutorial">
+            Hold until the stroke bar fills, then release and switch sides. A left stroke turns you
+            right. Step back to lift the nose over incoming swells, then return to center. To catch
+            a wave, face shore and pull about 2½ seconds out. For a steep drop, step back as you pull.
+          </div>
+          <label class="coach"
+            ><input type="checkbox" checked id="coach" /> Show coaching tips</label
+          >
+          <button id="continue">Resume</button>
+        </section>
+        <section>
+          <canvas
+            id="chart"
+            width="1480"
+            height="1140"
+            aria-label="Puaʻena Point surf map with distances from the launch"
+          ></canvas>
+          <label class="conditions"
+            >Swell
+            <select id="day">
+              <option value="good">Good day</option>
+              <option value="big" selected>Big day · 10 / 15 ft</option>
+            </select>
+          </label>
+          <div class="sites">
+            <button id="reset">Point beach</button>
+            <button id="road">Kahalewai Pl</button>
+            <button id="rock">Near the rock</button>
+            <button id="hmh">HMH</button>
+            <button id="outer">Outer reef</button>
+          </div>
+        </section>
+      </div>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
