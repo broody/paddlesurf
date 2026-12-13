@@ -8,6 +8,7 @@ import { wakeMap } from './wakes.js'
 import { waterAudio } from './water-audio.js'
 import { spray } from './spray.js'
 import { strokeCue, fullPull, rhythmBonus } from './paddle.js'
+import { createFollowCamera } from './camera.js'
 import { rider } from './rider.js'
 import { createLineup, updateLineup } from './lineup.js'
 import { surferView } from './surfers.js'
@@ -19,22 +20,17 @@ import {
   incomingSwell,
   start,
   outerEnergy,
-  pointEnergy,
   hugeSet,
   breakingWaveAt,
   update,
   pivot,
-  sand,
-  surface,
   eta,
   nextWave,
   clamp,
   sin,
   cos,
   angle,
-  mix,
   PI,
-  smooth,
 } from './surf.js'
 
 const $ = (s) => document.querySelector(s)
@@ -75,11 +71,10 @@ let lineup = createLineup()
 const splash = spray(scene)
 let p = start(),
   k = {},
-  heading = 0.275,
+  followCamera = createFollowCamera(p),
   orbit = 0,
   pitch = 0,
-  drag = null,
-  eyeY = 2.61
+  drag = null
 const menu = $('#menu')
 const coarse = matchMedia('(pointer:coarse)')
 const gauges = $('#gauges')
@@ -201,8 +196,7 @@ $('#pause').onclick = $('#help').onclick = $('#continue').onclick = pause
 function restart(spot) {
   p = start(p.bigDay, spot)
   lineup = createLineup($('#crowd').value)
-  heading = p.yaw + (p.wet ? 0 : 0.275)
-  eyeY = p.wet ? surface(p.x, p.z, p.t, p.bigDay) + 3.08 : 2.61
+  followCamera = createFollowCamera(p)
   menu.close()
 }
 $('#reset').onclick = () => restart()
@@ -304,7 +298,7 @@ for (let i = -54; i <= 54; i++) {
 }
 let lastHint, lastRead
 const anchor = new T.Vector3()
-function hud(wave, swell, guide, deckHeight) {
+function hud(wave, swell, guide, deckHeight, heading) {
   map(ctx, p, lineup.surfers)
   ribbon.style.transform = 'translateX(' + (-angle(heading) * 468) / PI + 'px)'
   const walk = p.mode === 'walk',
@@ -498,74 +492,7 @@ function draw(dt) {
     orbit *= 1 - follow
     pitch *= 1 - follow
   }
-  const depth = seaDistance(p.x, p.z)
-  const boarding = (1 - smooth(0.16, 1, p.wet)) * smooth(-3.2, 0.5, depth)
-  const intro = 0.275 * smooth(0.3, 6, -depth) * (1 - p.wet) + 0.62 * boarding
-  const carve = p.mode === 'ride' ? clamp(angle(p.yaw - PI), -1.3, 1.3) * 0.51 : 0
-  const offshore = Math.max(outerEnergy(p.x, p.z), p.bigDay ? pointEnergy(p.x, p.z) * 0.84 : 0)
-  // Move around the shoulder before the approaching crest obscures the takeoff.
-  const sec = eta(p)
-  const incoming = (1 - smooth(0.9, 2.7, Math.min(sec, 10 - sec))) * smooth(0.3, 0.9, -cos(p.yaw))
-  const recoveryAge = p.recovery?.clock ?? 0
-  const floating = smooth(0.42, 1, recoveryAge) * (1 - smooth(1.02, 1.68, recoveryAge))
-  const climbing = p.recovery ? 1 - smooth(1.48, 2.77, recoveryAge) : 0
-  const shoulder = offshore * (p.mode === 'ride' ? 1 : Math.max(incoming, climbing))
-  // Look back along the hollow from the open shoulder as the lip throws.
-  const section =
-    p.mode === 'ride' || p.mode === 'fall' ? breakingWaveAt(p.x, p.z, p.t, p.bigDay) : null
-  const tube =
-    smooth(0.08, 0.84, section?.curl ?? 0) *
-    (p.mode === 'fall' ? 1 - smooth(0, 0.45, p.t - p.down) : 1)
-  const chase = p.yaw + intro - carve
-  const shoulderView = 1.415 + tube * 0.33
-  // Follow the rider independently of the spinning board until he kneels.
-  const view = p.recovery
-    ? angle(p.recovery.yaw + offshore * angle(shoulderView - p.recovery.yaw)) * climbing
-    : chase + shoulder * angle(shoulderView - chase)
-  heading += angle(view + orbit + (k.look ? PI : 0) - heading) * follow
-  const portrait = clamp((0.94 - camera.aspect) * 2)
-  const radius =
-    mix(5.34, 6.12, p.wet) +
-    portrait * 1.25 +
-    portrait * floating * 3.2 +
-    shoulder * 1.25 +
-    tube * 0.85 -
-    0.82 * boarding -
-    1.15 * climbing * smooth(0.55, 1.35, recoveryAge)
-  const focusX = floating ? mix(p.x, p.recovery.swimmer.x, 0.48 * floating) : p.x
-  const focusZ = floating ? mix(p.z, p.recovery.swimmer.z, 0.48 * floating) : p.z
-  const cx = focusX - sin(heading) * radius,
-    cz = focusZ + cos(heading) * radius
-  const targetHeight = mix(sand(p.x, p.z), afloat.height - 0.102, p.wet)
-  const targetEye = targetHeight + 2.17 + 0.91 * p.wet - shoulder * 1.22 + 0.67 * floating
-  eyeY = mix(eyeY, targetEye, 1 - Math.exp(-dt * 4))
-  let lift = Math.max(0, 1.6 + surface(cx, cz, p.t, p.bigDay) - eyeY - pitch * radius)
-  // Keep the crest between the chase camera and the deck out of the sightline.
-  const sightline = p.recovery ? smooth(0.42, 0.92, p.t - p.down) : Number(p.mode === 'paddle')
-  if (sightline && offshore > 0.01) {
-    for (let i = 2; i < 10; i++) {
-      const f = i / 10
-      const wave = surface(mix(p.x, cx, f), mix(p.z, cz, f), p.t, p.bigDay)
-      const sight = mix(afloat.height + 0.28, eyeY + pitch * radius, f)
-      lift = Math.max(lift, (sightline * (wave + 0.1 - sight)) / f)
-    }
-  }
-  camera.position.set(cx, eyeY + pitch * radius + lift, cz)
-  camera.rotation.set(
-    -0.128 -
-      0.117 * p.wet -
-      0.139 * boarding -
-      0.092 * climbing * sightline -
-      (0.24 - portrait * 0.14) * floating -
-      pitch -
-      0.031 * portrait +
-      0.13 * shoulder +
-      0.113 * tube -
-      Math.atan2(lift + 0.86 * sightline * (eyeY - targetEye), radius) * offshore,
-    -heading,
-    -p.lean * p.wet * 0.046,
-    'YXZ',
-  )
+  const heading = followCamera(camera, p, afloat.height, wave, dt, orbit, pitch, k.look)
   player(p, afloat, guide, gauges.checked ? null : camera)
   sun.position.set(p.x - 21, 26, p.z - 14)
   sun.target.position.set(p.x, 0, p.z)
@@ -573,7 +500,7 @@ function draw(dt) {
   calls()
   if (effectsOn && audio?.state === 'running')
     mixWater(p, audio.currentTime, lineup.surfers, heading)
-  hud(wave, swell, guide, afloat.height)
+  hud(wave, swell, guide, afloat.height, heading)
   renderer.render(scene, camera)
 }
 let last = performance.now(),

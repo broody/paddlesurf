@@ -29,7 +29,7 @@ Use Node.js 22.12 or newer. Run `npm ci` and `npm run dev`, then open the local 
 
    During **Drive**, ease forward with **W**. Each reach briefly loads the nose. Good positioning lets you catch with less speed, and fast pulls can make up for a small weight error. A recent deep pull is still required. On a small wave keep a little weight forward. On a steep wave watch for **Lift** and use **S** to follow the green band toward the tail while you finish the pull. You have a moment to correct a diving nose before you pearl. The board accelerates as the back foot plants.
 
-7. **Ride.** The rider steps into a surf stance. Carve with **A / D**. Shift forward to accelerate or back for tighter turns. Move back before the nose pearls. Keep shifting back to slip off the wave. Use **Space** to turn out again or coast to the beach.
+7. **Ride.** The rider steps into a surf stance. Carve with **A / D**. The camera swings shoreward on takeoff and follows the opposite side of each carve so you can see down the line. As the barrel closes it looks through the open end. Drag to look around and release to resume tracking. Shift forward to accelerate or back for tighter turns. Move back before the nose pearls. Keep shifting back to slip off the wave. Use **Space** to turn out again or coast to the beach.
 
 8. **Recover.** Release any held balance key after a fall. Once you surface, hold **W / ↑** to swim to the board or **S / ↓** to pull it back using the ankle leash. You can switch between them. The distance cue shows how far you have to go to reach the rail. On touch, hold **Swim** or **Pull leash**.
 
