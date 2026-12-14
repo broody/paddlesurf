@@ -1,6 +1,10 @@
 # Puaʻena Point
 
-A third-person stand-up paddle surfing game built with Three.js and Vite. Surf with a simulated lineup or practice alone. The default Point beach launch is a playable sandy opening directly east of HMH. The original launch at the end of Kahalewai Pl remains available in the pause menu. Distances in the game are in metres.
+A third-person stand-up paddle surfing game built with Three.js and Vite. Surf with a simulated lineup or practice alone.
+
+![A stand-up paddle surfer carving inside a turquoise barrel on the outer reef at Puaʻena Point](docs/images/puaena-barrel.jpg)
+
+The default Point beach launch is a playable sandy opening directly east of HMH. The original launch at the end of Kahalewai Pl remains available in the pause menu. Distances in the game are in metres.
 
 The low-poly coast draws on [aerial and beach views of Puaʻena Point](https://www.jordanoutside.com/puaena-point-beach-park-oahu-hawaii) and [photos from under the ironwoods](https://www.lotsafunmaps.com/Oahu/Puaena_Point_Beach_Park_Haleiwa.html). The trees leave an opening near HMH for gameplay. The reef colors, rock shelves, waterfront buildings and distant skyline are artistic approximations. The underwater patches are visual cues only and leave the paddle routes open.
 
